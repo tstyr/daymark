@@ -4,18 +4,18 @@
 
 | 項目 | 現在の状態 |
 | --- | --- |
-| GitHub と main | GitHub は非公開。公開準備ブランチの Web、Windows、Backend、Security の CI が成功しました。CI は Web と Android を独立させ、以前の Android 後の Web ビルド中に発生したランナー終了の影響を分離しました。 [公開準備ブランチの CI](https://github.com/tstyr/daymark/actions/runs/47291180990) |
-| セキュリティ | 到達可能な Git 履歴を再検査し、機密値の検出なし。Issue・PR と過去の Actions 成果物は0件でした。旧5実行のログに同じローカル Supabase テスト用キーがあり、現行の本番認証情報12項目とは一致しません。5実行のうち、過去に終了した Android・Web ジョブ1件分は取得できません。対象ログ5件のみの削除は承認待ちです。 |
+| GitHub と main | リポジトリを公開しました。統合コミットは `1cd1dfe`。main の Web、Windows、Android、Backend、Security がすべて成功しました。未ログインでの README と MIT ライセンスの閲覧、clone、Issues の閲覧を確認し、脆弱性の非公開報告を有効化しました。 [リポジトリ](https://github.com/tstyr/daymark) · [統合後の CI](https://github.com/tstyr/daymark/actions/runs/47292649867) |
+| セキュリティ | 公開前に到達可能な Git 履歴と取得可能な41件の CI ジョブログを検査しました。旧5実行に含まれた値は公開済み Supabase CLI v2.75.0 のローカル開発用定数と一致し、本番の認証情報12項目と一致する値はありませんでした。旧 Android・Web ジョブ1件分は GitHub の個別ログと実行ログアーカイブのどちらにも含まれていませんでした。このジョブはビルドのみで、本番認証情報の設定や成果物のアップロードがなかったことを確認しました。ログは保持しました。公開前の Issue、PR、Actions 成果物は0件でした。 |
 | 本番 DB | PostgreSQL 17 のバックアップを保護し、別 DB に復元して 010 と回帰テストを実行。008・009 が既に適用されていたため、未適用の 010 のみを本番に適用しました。更新前後でワークスペース、集中履歴、ノート旧版、Calendar・Tasks の連携資格情報とマッピングの指紋が一致しました。 |
 | Web | [デモ](https://daymark.hakaa.dev/demo/) は独立した静的ビルドの **0.2.1-alpha.1** を一般公開済みです。Chrome と iPad 相当の WebKit で暗記、取り込み、復習を確認し、デモの通信先はデモの静的パスだけでした。 [公式 Web](https://daymark.hakaa.dev/) も **0.2.1-alpha.1** に更新し、テストアカウントに登録を限定しています。 |
-| Google | 本番から Google へのリダイレクトで `email` と `profile` を確認し、許可済みの HTTPS コールバックと一致しました。Google Cloud の Daymark Dev は外部・テスト中で、検証センターはテスト状態を表示しています。Supabase の新規登録用 allowlist は有効です。Calendar・Tasks はサーバーの両スイッチを停止し、既存データを保持しました。 |
+| Google | 本番から Google へのリダイレクトで基本認証スコープ `email` と `profile` を確認しました。Google Cloud の Daymark Dev は外部・テスト中で、検証センターはテスト状態を表示しています。ブランディングには `hakaa.dev` が登録されており、ホームページ・プライバシーポリシー・利用規約の入力欄は空です。新規登録用のテストアカウントリストは有効です。Calendar・Tasks の同期はサーバーで停止し、既存データを保持しました。 |
 | 負荷と運用 | ワークスペース上限は20,000レコード・32 MiBです。Nginx のルート別制限を有効にしました。ディスク使用25%、DBは約11 MB、メモリー利用可能容量はおよそ268 MiBでした。状態取得スクリプトを既存ホストで試行しました。API集計ログの有効化、運用閾値、容量上限時の明示メッセージは一般登録前の確認事項です。 |
 | 配布 | Web と Windows x64 ポータブルのデモ ZIP の SHA-256 を照合しました。Windows はポータブル版を起動し、サンプル単語帳の復習評価を確認しました。Windows は未署名です。MSI は実機での正式インストール、Android は正式署名と実機検証が残っています。 |
-| GitHub Releases | [v0.2.1-alpha.1 のプレリリース下書き](https://github.com/tstyr/daymark/releases/tag/untagged-4fa0784a1ca54ada1028) に、検証済みの Web デモ ZIP、Windows ポータブルデモ ZIP、SHA256SUMS.txt を添付しました。 |
+| GitHub Releases | [v0.2.1-alpha.1](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) をプレリリースとして公開しました。タグは統合コミット `1cd1dfe` を指しています。Web デモ ZIP、Windows x64 ポータブルデモ ZIP、SHA256SUMS.txt を未ログインでダウンロードし、SHA-256 の一致を確認しました。 |
 
 デモの最初の切り替えでは Nginx のディレクトリ解決でエラーになり、旧ルートへ切り戻しました。ルートを修正し、公開先で HTTP とブラウザーの動作を再検証しました。
 
-**Gate A は保留**です。秘密情報の監査に続き、旧ログの取り扱いと main の CI 確認を完了してから可視性を変更します。**Gate B は Web と Windows ポータブルのデモを配布可能**と判定しました。GitHub Releases の公開はリポジトリを公開できる時点まで保留です。Android と MSI は個別に保留しています。**Gate C はテストアカウント向けの本番更新まで完了**しました。一般登録は未開放です。
+**Gate A は通過**し、ソースコードを公開しました。**Gate B は Web と Windows x64 ポータブルのデモが通過**し、配布を開始しました。Android は署名と実機確認、Windows MSI は正式インストールの検証を待っています。**Gate C はテストアカウント向けの本番更新まで完了**しました。一般登録は未開放です。
 
 公式サービスの設置地域は Oracle Cloud の東京リージョン（ap-tokyo-1）であることをホスト側で確認しました。運営者名、問い合わせ先、バックアップとログの保存期間、未成年者の利用条件、削除・障害・終了時の運用方針は運営者の確定が必要です。Google Auth Platform の **ブランディング** で公式サイト・確定した規約とポリシー・承認済みドメインを確認し、**クライアント** で HTTPS コールバックを確認します。**対象** の公開状態と **検証センター** の必要審査を確認してから、異なる2つの実 Google テストアカウントで分離・同期・削除を検証し、登録を開放します。 [Google の OAuth 公開状態と審査](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview)
 

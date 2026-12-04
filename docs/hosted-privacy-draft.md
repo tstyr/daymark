@@ -1,10 +1,10 @@
 # Hosted Daymark privacy policy draft
 
-Review copy. Awaiting confirmed operator, contact, storage locations and retention schedule.
+Review copy. Awaiting confirmed operator, contact and retention schedule.
 
 ## Operator and storage
 
-The official Daymark service uses a self-managed PostgreSQL database, Supabase Auth, PostgREST and a Google integration service. TODO Confirm the operator's legal name, a contact for privacy requests, hosting provider and region, and backup region. The public demo uses sample data on the device and has no workspace account.
+The official Daymark service uses a self-managed PostgreSQL database, Supabase Auth, PostgREST and a Google integration service in Oracle Cloud's Japan East (Tokyo) region. TODO Confirm the operator's legal name, a contact for privacy requests, and whether any backups are kept outside that region. The public demo uses sample data on the device and has no workspace account.
 
 ## What the service handles
 

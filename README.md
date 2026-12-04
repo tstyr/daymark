@@ -2,13 +2,11 @@
 
 Daymark brings tasks, a calendar, notes, focus timers and spaced-repetition study into one open-source workspace for Web, Windows and Android.
 
-[日本語](README.ja.md)
+[Try the Web demo](https://daymark.hakaa.dev/demo/) · [Download Public Alpha](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) · [日本語](README.ja.md)
 
 ![The Today view with sample tasks and appointments](docs/screenshots/today.png)
 
-[Try the browser demo](https://daymark.hakaa.dev/demo/) · [Version history](CHANGELOG.md) · [Support](SUPPORT.md)
-
-The demo uses sample data and needs neither a Google account nor a server. Public Alpha installers and general access to the hosted workspace are pending release review.
+The demo uses sample data and needs neither a Google account nor a backend. The [hosted workspace for registered testers](https://daymark.hakaa.dev/) runs the same Alpha version. Calendar and Tasks sync are paused on the hosted service.
 
 ## What you can do
 
@@ -17,11 +15,11 @@ The demo uses sample data and needs neither a Google account nor a server. Publi
 - Create flashcards and quizzes, review on a schedule and plan for exams.
 - Sign in with Google to a configured server. Calendar and Tasks are optional connections with separate permission and can be paused by the server operator.
 
-| Platform | Use during release preparation |
+| Platform | Availability |
 | --- | --- |
 | Web | Run the browser demo on desktop or mobile. |
-| Windows | Build for x64 on Windows 10 or 11. |
-| Android | Build for ARM64 on Android 8.0 or newer. |
+| Windows | Download the unsigned x64 portable demo for Windows 10 or 11. |
+| Android | Build from source for ARM64 on Android 8.0 or newer. Signed distribution is pending. |
 
 ## AI-assisted study imports
 
@@ -36,7 +34,7 @@ flutter pub get --enforce-lockfile
 flutter run -d chrome --target lib/main_demo.dart
 ```
 
-The [setup guide](docs/setup.md) covers Windows, Android and a configured workspace. See [installation notes](docs/install-alpha.md) when reviewing a release candidate.
+For the Windows portable demo, extract the ZIP and open `daymark.exe` alongside its DLLs and data directory. The [installation notes](docs/install-alpha.md) cover checksums and signing. The [setup guide](docs/setup.md) covers Windows, Android and a configured workspace.
 
 ## Data and privacy
 

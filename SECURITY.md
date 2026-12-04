@@ -1,6 +1,6 @@
 # Security
 
-Report vulnerabilities privately through GitHub's [security advisories](https://github.com/tstyr/daymark/security/advisories/new) when the repository provides private reporting. If the form is unavailable, use a private channel with the maintainer or contact the operator of the affected self-hosted installation. Include the version, impact and a synthetic reproduction. Keep credentials, real records and personal information out of public issues.
+Send vulnerability reports through GitHub's [private reporting form](https://github.com/tstyr/daymark/security/advisories/new). For a self-hosted installation, contact its operator privately as well. Include the version, impact and a reproduction using synthetic data. Keep credentials, real records and personal information out of public issues.
 
 Public client builds may include their HTTPS API URL and a publishable or anon key. Access depends on authenticated RPCs, database ownership policies and server validation. OAuth secrets, database credentials, JWT signing material, Google token encryption keys and signing keys belong outside the source tree and client archives.
 
