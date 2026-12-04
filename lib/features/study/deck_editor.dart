@@ -8,6 +8,7 @@ import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import 'study_data.dart';
 import 'study_import.dart';
+import 'local_media.dart';
 
 Future<Record?> editStudyDeck(
   BuildContext context,
@@ -276,6 +277,8 @@ Future<void> editStudyCard(
                   value: more,
                   onChanged: (v) => update(() => more = v),
                 ),
+              if (original != null && !workspace.demo)
+                StudyMedia(workspace, original.id, editable: true),
               if (issue != null)
                 Text(
                   issue!,

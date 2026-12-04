@@ -2,12 +2,21 @@ import 'dart:convert';
 
 const studyPresets = [
   ('英単語帳をそのままカード化', 'Extract vocabulary from a word list', false, 'basic'),
+  ('英熟語をカード化', 'Extract English phrases and idioms', false, 'basic'),
+  (
+    '英文と日本語訳をカード化',
+    'Extract English and Japanese sentence pairs',
+    false,
+    'basic',
+  ),
   ('問題集を一問一答に変換', 'Extract workbook questions and answers', false, 'basic'),
   ('教科書から重要事項を抽出', 'Extract key facts from a textbook', false, 'basic'),
   ('テスト範囲から確認問題を作成', 'Generate questions for a test', true, 'choice'),
   ('英文の穴埋め問題を作成', 'Generate English cloze exercises', true, 'cloze'),
   ('化学式・反応式をカード化', 'Extract chemical formulas and reactions', false, 'basic'),
+  ('化学の暗記事項を抽出', 'Extract chemistry facts', false, 'basic'),
   ('数学の公式・解法を整理', 'Extract formulas and worked methods', false, 'basic'),
+  ('数学の演習問題を作成', 'Generate math practice exercises', true, 'basic'),
   ('地理・歴史の暗記事項を整理', 'Extract geography and history facts', false, 'basic'),
   ('苦手分野の類題を作成', 'Generate exercises for weak topics', true, 'basic'),
   (

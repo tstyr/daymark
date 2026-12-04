@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:uuid/uuid.dart';
 
@@ -8,6 +9,36 @@ import 'study_import.dart';
 
 String studyId(String key) =>
     const Uuid().v5(Namespace.url.value, 'daymark-study:$key');
+
+typedef StudyImportChange = ({Record? before, Record after});
+
+class StudyImportPlan {
+  const StudyImportPlan(this.deck, this.newDeck, this.cards);
+
+  final Record deck;
+  final bool newDeck;
+  final List<StudyImportChange> cards;
+
+  int get updated =>
+      cards.where((change) => change.before?.deleted == false).length;
+  int get changedAnswers => cards.where((change) {
+    final before = change.before;
+    return before != null &&
+        !before.deleted &&
+        studyFingerprint(before.data) != studyFingerprint(change.after.data);
+  }).length;
+}
+
+String? _sourceKey(Map<String, dynamic> data) {
+  final source = data['source'];
+  if (source is! Map) return null;
+  final page = source['page']?.toString().trim() ?? '';
+  final number = source['number']?.toString().trim() ?? '';
+  final title = source['title']?.toString().trim() ?? '';
+  return page.isNotEmpty && number.isNotEmpty
+      ? jsonEncode([title, page, number])
+      : null;
+}
 
 class StudyLibrary {
   StudyLibrary(this.workspace) {
@@ -56,9 +87,14 @@ class StudyLibrary {
   StudyProgress progress(Record card) => _progress.putIfAbsent(card.id, () {
     final state = _states[card.id];
     final deck = workspace.get(card.string('studyDeckId'));
+    final oldReset = deck?.time('progressSince') ?? state?.time('resetAt');
+    final cardReset = card.time('progressSince');
     return StudyProgress.replay(
       _history[card.id] ?? [],
-      since: deck?.time('progressSince') ?? state?.time('resetAt'),
+      since:
+          cardReset != null && (oldReset == null || cardReset.isAfter(oldReset))
+          ? cardReset
+          : oldReset,
     );
   });
 
@@ -131,32 +167,127 @@ class StudyLibrary {
     Iterable<Map<String, dynamic>> values, {
     required bool keepDuplicates,
   }) async {
+    final plan = planImport(deck, values, keepDuplicates: keepDuplicates);
+    await applyImport(plan);
+    return plan.cards.length;
+  }
+
+  StudyImportPlan planImport(
+    Record deck,
+    Iterable<Map<String, dynamic>> values, {
+    required bool keepDuplicates,
+    bool update = false,
+  }) {
     final older = cards[deck.id] ?? [];
     final matches = older.map((card) => studyFingerprint(card.data)).toSet();
+    final bySource = <String, List<Record>>{};
+    final byQuestion = <String, List<Record>>{};
+    if (update) {
+      for (final card in older) {
+        final source = _sourceKey(card.data);
+        if (source != null) bySource.putIfAbsent(source, () => []).add(card);
+        byQuestion.putIfAbsent(card.string('front').trim(), () => []).add(card);
+      }
+    }
     var position = older.fold(
       0,
       (maxPosition, row) => max(maxPosition, row.number('position') + 1),
     );
-    final incoming = <Record>[];
+    final incoming = <StudyImportChange>[];
+    final used = <String>{};
     for (final value in values) {
       final fingerprint = studyFingerprint(value);
+      if (update) {
+        final candidates =
+            bySource[_sourceKey(value)] ??
+            byQuestion[(value['front'] as String).trim()] ??
+            const [];
+        if (candidates.length > 1) continue;
+        final before = candidates.singleOrNull;
+        if (before != null) {
+          if (used.add(before.id)) {
+            final after = before.change({
+              ...value,
+              'title': studyTitle(value['front'] as String),
+            });
+            if (jsonEncode(before.data) != jsonEncode(after.data)) {
+              incoming.add((before: before, after: after));
+            }
+          }
+          continue;
+        }
+      }
       if (!keepDuplicates && !matches.add(fingerprint)) continue;
       final key = keepDuplicates
           ? '${deck.id}:$position:$fingerprint'
           : '${deck.id}:$fingerprint';
-      incoming.add(
-        Record(studyId(key), Kind.studyCard, {
+      final id = studyId(key);
+      final before = workspace.get(id);
+      if (!used.add(id) || before?.deleted == false) continue;
+      incoming.add((
+        before: before,
+        after: Record(id, Kind.studyCard, {
           ...value,
           'title': studyTitle(value['front'] as String),
           'studyDeckId': deck.id,
           'position': position++,
-        }),
+        }, version: before?.version ?? 0),
+      ));
+    }
+    return StudyImportPlan(deck, workspace.get(deck.id) == null, incoming);
+  }
+
+  Future<void> applyImport(StudyImportPlan plan, {DateTime? resetAt}) async {
+    if (plan.cards.isEmpty) return;
+    if ((plan.newDeck && workspace.get(plan.deck.id) != null) ||
+        plan.cards.any(
+          (change) =>
+              workspace.get(change.after.id)?.version != change.before?.version,
+        )) {
+      throw StateError('The deck changed. Preview the import again.');
+    }
+    await workspace.saveMany([
+      if (plan.newDeck) plan.deck,
+      for (final change in plan.cards)
+        change.before?.deleted == false &&
+                resetAt != null &&
+                studyFingerprint(change.before!.data) !=
+                    studyFingerprint(change.after.data)
+            ? change.after.change({
+                'progressSince': resetAt.toUtc().toIso8601String(),
+              })
+            : change.after,
+    ], basedOnEditorVersion: true);
+  }
+
+  Future<bool> undoImport(StudyImportPlan plan) async {
+    final restored = <Record>[];
+    for (final change in plan.cards) {
+      final current = workspace.get(change.after.id);
+      if (current == null ||
+          current.version != change.after.version + 1 ||
+          (change.before?.deleted != false &&
+              (_history[current.id]?.isNotEmpty ?? false))) {
+        return false;
+      }
+      final before = change.before;
+      restored.add(
+        before == null
+            ? current.change({}, deleted: true)
+            : before.change({}, version: current.version),
       );
     }
-    if (incoming.isEmpty) return 0;
-    final deckExists = workspace.get(deck.id) != null;
-    return await workspace.addRecords([deck, ...incoming]) -
-        (deckExists ? 0 : 1);
+    if (plan.newDeck) {
+      final current = workspace.get(plan.deck.id);
+      if (current == null ||
+          current.version != plan.deck.version + 1 ||
+          (cards[plan.deck.id]?.length ?? 0) != plan.cards.length) {
+        return false;
+      }
+      restored.add(current.change({}, deleted: true));
+    }
+    await workspace.saveMany(restored, basedOnEditorVersion: true);
+    return true;
   }
 
   Future<void> recordReview(

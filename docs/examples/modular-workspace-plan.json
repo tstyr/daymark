@@ -1,0 +1,15 @@
+{
+  "format": "daymark.plan",
+  "version": 1,
+  "records": [
+    {"type": "submission", "title": "Review worksheet", "due": "2026-12-08T17:00:00+09:00"},
+    {"type": "exam", "title": "Vocabulary test", "allDay": true, "start": "2026-12-10", "end": "2026-12-10"}
+  ],
+  "examDate": "2026-12-10",
+  "study": {
+    "format": "daymark.study",
+    "version": 1,
+    "deck": {"title": "Vocabulary practice"},
+    "cards": [{"type": "basic", "front": "Sufficient", "back": "Enough"}]
+  }
+}

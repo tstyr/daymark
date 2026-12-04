@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import '../notes/notes.dart';
 import 'scheduling.dart';
 import 'study_data.dart';
 import 'study_import.dart';
+import 'local_media.dart';
 
 Future<void> openStudySession(
   BuildContext context,
@@ -63,6 +65,11 @@ Future<void> openStudySession(
     'cards': available.take(studyMaxCards).map((card) => card.id).toList(),
     'cursor': 0,
     'at': DateTime.now().toUtc().toIso8601String(),
+    if ((mode['timeLimit'] as int? ?? 0) > 0)
+      'expiresAt': DateTime.now()
+          .toUtc()
+          .add(Duration(minutes: mode['timeLimit'] as int))
+          .toIso8601String(),
   });
   await workspace.save(session);
   if (!context.mounted) return;
@@ -84,8 +91,10 @@ class _SessionOptions extends StatefulWidget {
 class _SessionOptionsState extends State<_SessionOptions> {
   String mode = 'flash';
   late String filter = widget.includeAllCards ? 'all' : 'daily';
-  bool random = false, reverse = false, detailed = true;
+  bool random = false, reverse = false, alternate = false, detailed = true;
   bool ignoreCase = false, ignoreWidth = false, ignoreSpace = false;
+  bool allowPartial = false;
+  int timeLimit = 0;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -138,7 +147,18 @@ class _SessionOptionsState extends State<_SessionOptions> {
           SwitchListTile(
             title: Text(context.l('表裏を逆にする', 'Reverse sides')),
             value: reverse,
-            onChanged: (v) => setState(() => reverse = v),
+            onChanged: (v) => setState(() {
+              reverse = v;
+              if (v) alternate = false;
+            }),
+          ),
+          SwitchListTile(
+            title: Text(context.l('表と裏から交互に出題', 'Alternate front and back')),
+            value: alternate,
+            onChanged: (v) => setState(() {
+              alternate = v;
+              if (v) reverse = false;
+            }),
           ),
           SwitchListTile(
             title: Text(context.l('4段階で評価', 'Four rating levels')),
@@ -165,18 +185,50 @@ class _SessionOptionsState extends State<_SessionOptions> {
                 value: ignoreSpace,
                 onChanged: (v) => setState(() => ignoreSpace = v),
               ),
+              if (mode == 'written' || mode == 'cloze')
+                SwitchListTile(
+                  title: Text(
+                    context.l(
+                      '解答を含む回答も正解にする',
+                      'Accept responses containing an answer',
+                    ),
+                  ),
+                  value: allowPartial,
+                  onChanged: (v) => setState(() => allowPartial = v),
+                ),
             ],
           ),
+        DropdownButtonFormField<int>(
+          initialValue: timeLimit,
+          decoration: InputDecoration(
+            labelText: context.l('制限時間', 'Time limit'),
+          ),
+          items: [
+            DropdownMenuItem(
+              value: 0,
+              child: Text(context.l('制限なし', 'No limit')),
+            ),
+            for (final minutes in const [5, 10, 20, 30])
+              DropdownMenuItem(
+                value: minutes,
+                child: Text(context.l('$minutes 分', '$minutes min')),
+              ),
+          ],
+          onChanged: (value) => setState(() => timeLimit = value ?? 0),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context, {
             'mode': mode,
             'filter': filter,
             'random': random,
             'reverse': reverse,
+            'alternate': alternate,
             'detailed': detailed,
             'ignoreCase': ignoreCase,
             'ignoreWidth': ignoreWidth,
             'ignoreSpace': ignoreSpace,
+            'allowPartial': allowPartial,
+            'timeLimit': timeLimit,
           }),
           child: Text(context.l('学習を開始', 'Start session')),
         ),
@@ -197,6 +249,7 @@ class StudySessionView extends StatefulWidget {
 class _StudySessionViewState extends State<StudySessionView> {
   final input = TextEditingController();
   final time = Stopwatch()..start();
+  Timer? _countdown;
   bool shown = false, busy = false, hint = false, focused = false;
   bool? correct;
   String? focusSessionId;
@@ -205,6 +258,11 @@ class _StudySessionViewState extends State<StudySessionView> {
 
   Record get session =>
       widget.workspace.get(widget.initial.id) ?? widget.initial;
+  int? get _secondsLeft => session
+      .time('expiresAt')
+      ?.difference(DateTime.now())
+      .inSeconds
+      .clamp(0, 86400);
 
   @override
   void initState() {
@@ -212,6 +270,22 @@ class _StudySessionViewState extends State<StudySessionView> {
     focused = widget.focus.timer?.running == true;
     focusSessionId = widget.focus.timer?.json['session_id'] as String?;
     widget.focus.addListener(_focusChanged);
+    if (session.time('expiresAt') != null) {
+      _countdown = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        if (_secondsLeft == 0 && !busy && !session.flag('finished')) {
+          unawaited(
+            widget.workspace.save(
+              session.change({'finished': true, 'timedOut': true}),
+            ),
+          );
+        }
+        if ((_secondsLeft == 0 && !busy) || session.flag('finished')) {
+          _countdown?.cancel();
+        }
+        setState(() {});
+      });
+    }
   }
 
   void _focusChanged() {
@@ -223,6 +297,7 @@ class _StudySessionViewState extends State<StudySessionView> {
 
   @override
   void dispose() {
+    _countdown?.cancel();
     widget.focus.removeListener(_focusChanged);
     input.dispose();
     super.dispose();
@@ -242,7 +317,7 @@ class _StudySessionViewState extends State<StudySessionView> {
   }
 
   void _check(Record card, [String? selected]) {
-    if (shown) return;
+    if (shown || _secondsLeft == 0) return;
     setState(() {
       choice = selected;
       correct = judgeStudyAnswer(
@@ -251,13 +326,14 @@ class _StudySessionViewState extends State<StudySessionView> {
         ignoreCase: session.flag('ignoreCase'),
         ignoreWidth: session.flag('ignoreWidth'),
         ignoreSpace: session.flag('ignoreSpace'),
+        allowPartial: selected == null && session.flag('allowPartial'),
       );
       shown = true;
     });
   }
 
   Future<void> _rate(Record card, StudyRating rating, {bool? override}) async {
-    if (busy) return;
+    if (busy || _secondsLeft == 0) return;
     setState(() => busy = true);
     try {
       await StudyLibrary(widget.workspace).recordReview(
@@ -299,6 +375,12 @@ class _StudySessionViewState extends State<StudySessionView> {
       'wrong': <String>[],
       'cursor': 0,
       'finished': false,
+      'timedOut': false,
+      if (original.number('timeLimit') > 0)
+        'expiresAt': DateTime.now()
+            .toUtc()
+            .add(Duration(minutes: original.number('timeLimit')))
+            .toIso8601String(),
       'at': DateTime.now().toUtc().toIso8601String(),
     });
     await widget.workspace.save(next);
@@ -316,9 +398,12 @@ class _StudySessionViewState extends State<StudySessionView> {
     final ids = row.strings('cards');
     final cursor = row.number('cursor');
     final card = cursor < ids.length ? widget.workspace.get(ids[cursor]) : null;
-    final finished = row.flag('finished') || cursor >= ids.length;
+    final finished =
+        row.flag('finished') || _secondsLeft == 0 || cursor >= ids.length;
     final flash = row.string('mode') == 'flash';
-    final reverse = flash && row.flag('reverse');
+    final reverse =
+        flash &&
+        (row.flag('reverse') || (row.flag('alternate') && cursor.isOdd));
     final list = row.string('mode') == 'choice' && card != null
         ? (studyChoices(
             card.data,
@@ -333,6 +418,12 @@ class _StudySessionViewState extends State<StudySessionView> {
       appBar: AppBar(
         title: Text(row.title),
         actions: [
+          if (_secondsLeft case final int left when !finished)
+            Center(
+              child: Text(
+                '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+              ),
+            ),
           PopupMenuButton<FocusMode>(
             tooltip: context.l('集中タイマー', 'Focus timer'),
             icon: const Icon(Icons.timer_outlined),
@@ -478,6 +569,12 @@ class _StudySessionViewState extends State<StudySessionView> {
                                         ? card.string('back')
                                         : card.string('front'),
                                   ),
+                                  if (!widget.workspace.demo)
+                                    StudyMedia(
+                                      widget.workspace,
+                                      card.id,
+                                      key: ValueKey(card.id),
+                                    ),
                                   if (shown) ...[
                                     const Divider(height: 32),
                                     StudyText(

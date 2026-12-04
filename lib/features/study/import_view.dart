@@ -7,12 +7,48 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
+import '../../core/modules.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
+import '../planning/planning.dart' show kindName;
+import '../tasks/tasks.dart' show kindIcon;
+import 'planning_import.dart';
 import 'study_data.dart';
 import 'study_import.dart';
 import 'study_prompt.dart';
+
+typedef _StudySource = ({
+  String name,
+  int? length,
+  Future<List<int>> Function() read,
+});
+
+StudyImport _mergeStudySources(List<(String, String)> sources) {
+  final rows = <StudyImportRow>[];
+  Map<String, dynamic>? deck;
+  for (final (name, text) in sources) {
+    try {
+      final batch = parseStudyImport(text);
+      deck ??= batch.deck;
+      for (final row in batch.rows) {
+        rows.add(
+          StudyImportRow(
+            rows.length + 1,
+            row.fields,
+            row.error == null ? null : '$name · ${row.number}: ${row.error}',
+          ),
+        );
+      }
+    } on FormatException catch (error) {
+      rows.add(StudyImportRow(rows.length + 1, {}, '$name: ${error.message}'));
+    }
+    if (rows.length > studyMaxCards) {
+      throw const FormatException('Combined files exceed 1500 cards');
+    }
+  }
+  return StudyImport(deck ?? const {}, rows);
+}
 
 class StudyImportView extends StatefulWidget {
   const StudyImportView(
@@ -20,10 +56,12 @@ class StudyImportView extends StatefulWidget {
     super.key,
     this.initialDeck,
     this.material = '',
+    this.initialSource,
   });
   final Workspace workspace;
   final Record? initialDeck;
   final String material;
+  final String? initialSource;
 
   @override
   State<StudyImportView> createState() => _StudyImportViewState();
@@ -47,10 +85,13 @@ class _StudyImportViewState extends State<StudyImportView> {
   final edited = <int, StudyImportRow>{};
   final columns = <String, int>{};
   StudyImport? parsed;
+  PlanningImport? stagedPlan;
   Record? result;
+  StudyImportPlan? _lastPlan;
   int preset = 0, imported = 0;
   bool busy = false,
       keepDuplicates = false,
+      updateExisting = false,
       includeReview = true,
       dragging = false;
   bool explanations = true, hints = true, alternatives = true, order = true;
@@ -62,6 +103,12 @@ class _StudyImportViewState extends State<StudyImportView> {
   void initState() {
     super.initState();
     target = widget.initialDeck?.id;
+    if (widget.initialSource case final String text) {
+      source.text = text;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _preview();
+      });
+    }
     fields['extra']!.text = widget.material;
     rootBundle.loadString('docs/study-import.schema.json').then((value) {
       if (mounted) setState(() => schema = value);
@@ -169,13 +216,19 @@ class _StudyImportViewState extends State<StudyImportView> {
 
   Future<void> _pick() async {
     try {
-      final file = await FilePicker.pickFile(
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['json', 'csv', 'tsv', 'txt', 'md'],
       );
-      if (!mounted || file == null) return;
-      final length = await file.length();
-      if (mounted) await _setFile(file.name, file.readAsBytes, length);
+      if (!mounted || files.isEmpty) return;
+      await _setFiles([
+        for (final file in files)
+          (
+            name: file.name,
+            length: await file.length(),
+            read: file.readAsBytes,
+          ),
+      ]);
     } catch (_) {
       if (mounted) {
         setState(
@@ -185,16 +238,79 @@ class _StudyImportViewState extends State<StudyImportView> {
     }
   }
 
+  Future<void> _setFiles(List<_StudySource> files) async {
+    if (!mounted || busy || files.isEmpty) return;
+    if (files.length == 1) {
+      final file = files.single;
+      await _setFile(file.name, file.read, file.length);
+      return;
+    }
+    setState(() {
+      busy = true;
+      problem = null;
+      parsed = null;
+      stagedPlan = null;
+      edited.clear();
+      columns.clear();
+      header = [];
+    });
+    try {
+      if (files.length > 12 ||
+          files.fold<int>(
+                0,
+                (size, file) => size + (file.length ?? studyMaxBytes + 1),
+              ) >
+              studyMaxBytes) {
+        throw const FormatException(
+          'Select up to 12 files totaling no more than 1.5 MiB',
+        );
+      }
+      final inputs = <(String, String)>[];
+      var total = 0;
+      for (final file in files) {
+        if (!RegExp(
+          r'\.(json|csv|tsv|txt|md)$',
+          caseSensitive: false,
+        ).hasMatch(file.name)) {
+          throw FormatException('Unsupported file: ${file.name}');
+        }
+        final bytes = await file.read();
+        total += bytes.length;
+        if (total > studyMaxBytes) {
+          throw const FormatException('Combined files exceed 1.5 MiB');
+        }
+        inputs.add((file.name, utf8.decode(bytes)));
+      }
+      final batch = await compute(_mergeStudySources, inputs);
+      if (!mounted) return;
+      setState(() {
+        parsed = batch;
+        title.text = batch.deck['title'] as String? ?? '';
+      });
+    } on FormatException catch (error) {
+      if (mounted) setState(() => problem = error.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _preview() async {
     if (busy) return;
     setState(() {
       busy = true;
       problem = null;
       parsed = null;
+      stagedPlan = null;
       edited.clear();
     });
     try {
       final input = source.text;
+      final bundle = await compute(parsePlanningImport, input);
+      if (!mounted) return;
+      if (bundle != null) {
+        setState(() => stagedPlan = bundle);
+        return;
+      }
       final mapping = Map<String, int>.of(columns);
       final batch = await compute(_parseImport, (input, mapping));
       if (!mounted) return;
@@ -283,18 +399,88 @@ class _StudyImportViewState extends State<StudyImportView> {
       );
       if (!mounted || proceed != true) return;
     }
+    final plan = library.planImport(
+      deck,
+      rows.map((row) => row.fields),
+      keepDuplicates: keepDuplicates && !updateExisting,
+      update: existing != null && updateExisting,
+    );
+    DateTime? resetAt;
+    if (plan.updated > 0) {
+      final reset = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l('既存カードの更新', 'Update existing cards')),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l(
+                      '${plan.updated} 枚を更新します。',
+                      '${plan.updated} existing cards will change.',
+                    ),
+                  ),
+                  for (final change
+                      in plan.cards
+                          .where((change) => change.before?.deleted == false)
+                          .take(10))
+                    ListTile(
+                      dense: true,
+                      title: Text(change.after.string('front')),
+                      subtitle: Text(
+                        '${change.before!.string('back')} → ${change.after.string('back')}',
+                      ),
+                    ),
+                  if (plan.updated > 10)
+                    Text(
+                      context.l(
+                        'ほか ${plan.updated - 10} 枚',
+                        '${plan.updated - 10} more',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l('キャンセル', 'Cancel')),
+            ),
+            if (plan.changedAnswers > 0)
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(
+                  context.l(
+                    '変更したカードの進捗をリセット',
+                    'Reset progress for changed questions',
+                  ),
+                ),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l('進捗を保持して更新', 'Update and keep progress')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || reset == null) return;
+      if (reset) resetAt = DateTime.now();
+    }
     setState(() => busy = true);
     try {
-      final count = await library.importRows(
-        deck,
-        rows.map((row) => row.fields),
-        keepDuplicates: keepDuplicates,
-      );
+      await library.applyImport(plan, resetAt: resetAt);
+      final count = plan.cards.length;
       if (!mounted) return;
       setState(() {
         imported = count;
         if (count > 0) {
           result = deck;
+          _lastPlan = plan;
         } else {
           problem = context.l(
             '追加できるカードがありません。重複の設定を確認してください。',
@@ -302,9 +488,155 @@ class _StudyImportViewState extends State<StudyImportView> {
           );
         }
       });
+    } on StateError {
+      if (mounted) {
+        setState(
+          () => problem = context.l(
+            '単語帳が変更されました。内容を確認してから再試行してください。',
+            'The deck changed. Review it and try again.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _undo() async {
+    final plan = _lastPlan;
+    if (plan == null || busy) return;
+    setState(() => busy = true);
+    try {
+      final done = await StudyLibrary(widget.workspace).undoImport(plan);
+      if (!mounted) return;
+      if (done) {
+        setState(() {
+          result = null;
+          _lastPlan = null;
+          imported = 0;
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            done
+                ? context.l('取り込みを取り消しました', 'Import undone')
+                : context.l(
+                    '取り込み後にカードが変更されました',
+                    'Cards changed after the import',
+                  ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _planPreview(PlanningImport plan) {
+    final workspace = widget.workspace;
+    final enabled = plan.rows.every(
+      (row) => workspace.modules.enabled(moduleForKind(row.kind)),
+    );
+    return Column(
+      children: [
+        ListTile(
+          title: Text(
+            context.l('予定と教材のプレビュー', 'Preview schedule and study material'),
+          ),
+          subtitle: Text(
+            context.l(
+              '${plan.rows.length} 件。すでに登録済みの項目は保持します。',
+              '${plan.rows.length} records. Existing entries are kept.',
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: plan.rows.length,
+            itemBuilder: (context, index) {
+              final row = plan.rows[index];
+              return ListTile(
+                key: ValueKey(row.id),
+                leading: Icon(kindIcon(row.kind)),
+                title: Text(
+                  row.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  [
+                    switch (row.kind) {
+                      Kind.studyDeck => context.l('単語帳', 'Study deck'),
+                      Kind.studyCard => context.l('暗記カード', 'Study card'),
+                      Kind.studyPlan => context.l('試験計画', 'Exam plan'),
+                      _ => kindName(context, row.kind),
+                    },
+                    for (final field in ['start', 'end', 'due', 'exam'])
+                      if (row.string(field).isNotEmpty) row.string(field),
+                  ].join(' · '),
+                ),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.all(12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() => stagedPlan = null),
+                child: Text(context.l('編集に戻る', 'Back to editing')),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: busy || !enabled
+                    ? null
+                    : () async {
+                        if (!plan.rows.every(
+                          (row) => workspace.modules.enabled(
+                            moduleForKind(row.kind),
+                          ),
+                        )) {
+                          return;
+                        }
+                        setState(() => busy = true);
+                        try {
+                          final count = await plan.save(workspace);
+                          if (!mounted) return;
+                          setState(() => stagedPlan = null);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                context.l(
+                                  '$count 件を追加しました',
+                                  'Added $count records',
+                                ),
+                              ),
+                            ),
+                          );
+                        } finally {
+                          if (mounted) setState(() => busy = false);
+                        }
+                      },
+                child: Text(context.l('表示した内容を登録', 'Import shown records')),
+              ),
+            ],
+          ),
+        ),
+        if (!enabled)
+          Text(
+            context.l(
+              '登録する機能を設定で有効にしてください',
+              'Enable the relevant features in Settings before importing',
+            ),
+          ),
+      ],
+    );
   }
 
   List<StudyImportRow> get _current => [
@@ -400,7 +732,9 @@ class _StudyImportViewState extends State<StudyImportView> {
     final complete = result;
     return Scaffold(
       appBar: AppBar(title: Text(context.l('AI インポート', 'AI import'))),
-      body: complete != null
+      body: stagedPlan != null
+          ? _planPreview(stagedPlan!)
+          : complete != null
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -420,6 +754,10 @@ class _StudyImportViewState extends State<StudyImportView> {
                   TextButton(
                     onPressed: () => Navigator.pop(context, (complete, false)),
                     child: Text(context.l('単語帳を開く', 'Open deck')),
+                  ),
+                  TextButton(
+                    onPressed: busy ? null : _undo,
+                    child: Text(context.l('取り込みを取り消す', 'Undo import')),
                   ),
                 ],
               ),
@@ -606,14 +944,22 @@ class _StudyImportViewState extends State<StudyImportView> {
                                   setState(() => dragging = false),
                               onDragDone: (details) async {
                                 setState(() => dragging = false);
-                                final file = details.files.firstOrNull;
-                                if (file != null) {
-                                  final length = await file.length();
+                                try {
+                                  await _setFiles([
+                                    for (final file in details.files)
+                                      (
+                                        name: file.name,
+                                        length: await file.length(),
+                                        read: file.readAsBytes,
+                                      ),
+                                  ]);
+                                } catch (_) {
                                   if (mounted) {
-                                    await _setFile(
-                                      file.name,
-                                      file.readAsBytes,
-                                      length,
+                                    setState(
+                                      () => problem = context.l(
+                                        'ファイルを読み込めません',
+                                        'Could not read a file',
+                                      ),
                                     );
                                   }
                                 }
@@ -644,8 +990,38 @@ class _StudyImportViewState extends State<StudyImportView> {
                                   onPressed: busy ? null : _pick,
                                   icon: const Icon(Icons.upload_file),
                                   label: Text(
-                                    context.l('ファイルを選ぶ', 'Choose file'),
+                                    context.l('ファイルを選ぶ', 'Choose files'),
                                   ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: busy
+                                      ? null
+                                      : () async {
+                                          try {
+                                            final data =
+                                                await Clipboard.getData(
+                                                  Clipboard.kTextPlain,
+                                                );
+                                            if (!mounted ||
+                                                data?.text == null) {
+                                              return;
+                                            }
+                                            source.text = data!.text!;
+                                            columns.clear();
+                                            await _preview();
+                                          } catch (_) {
+                                            if (mounted) {
+                                              setState(
+                                                () => problem = context.l(
+                                                  'クリップボードを読めません',
+                                                  'Could not read the clipboard',
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                  icon: const Icon(Icons.content_paste),
+                                  label: Text(context.l('貼り付け', 'Paste')),
                                 ),
                                 FilledButton(
                                   onPressed: busy
@@ -679,9 +1055,10 @@ class _StudyImportViewState extends State<StudyImportView> {
                                     child: Text(deck.title),
                                   ),
                               ],
-                              onChanged: (value) => setState(
-                                () => target = value == '' ? null : value,
-                              ),
+                              onChanged: (value) => setState(() {
+                                target = value == '' ? null : value;
+                                updateExisting = false;
+                              }),
                             ),
                             if (target == null)
                               TextField(
@@ -752,9 +1129,30 @@ class _StudyImportViewState extends State<StudyImportView> {
                                 context.l('重複を残す', 'Keep duplicates'),
                               ),
                               value: keepDuplicates,
-                              onChanged: (v) =>
-                                  setState(() => keepDuplicates = v),
+                              onChanged: updateExisting
+                                  ? null
+                                  : (v) => setState(() => keepDuplicates = v),
                             ),
+                            if (target != null)
+                              SwitchListTile(
+                                title: Text(
+                                  context.l(
+                                    '一致する既存カードを更新',
+                                    'Update matching cards',
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  context.l(
+                                    '元資料のページと問題番号、または問題文の一致で照合',
+                                    'Matches a source page and question number or exact question text',
+                                  ),
+                                ),
+                                value: updateExisting,
+                                onChanged: (value) => setState(() {
+                                  updateExisting = value;
+                                  if (value) keepDuplicates = false;
+                                }),
+                              ),
                             SwitchListTile(
                               title: Text(
                                 context.l(

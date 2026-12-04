@@ -39,6 +39,7 @@ bool judgeStudyAnswer(
   bool ignoreCase = false,
   bool ignoreWidth = false,
   bool ignoreSpace = false,
+  bool allowPartial = false,
 }) {
   String normalized(String text) => normalizeAnswer(
     text,
@@ -51,7 +52,13 @@ bool judgeStudyAnswer(
       [
         if (card['back'] case final String back) back,
         ...(card['acceptedAnswers'] as List? ?? []).whereType<String>(),
-      ].any((valid) => normalized(valid) == response);
+      ].any((valid) {
+        final answer = normalized(valid);
+        return answer == response ||
+            (allowPartial &&
+                answer.runes.length >= 2 &&
+                response.contains(answer));
+      });
 }
 
 List<String> studyChoices(
