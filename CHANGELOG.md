@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1-alpha.1
+
+- Added Local Workspace for account-free use on Windows, Android and Web/PWA.
+- Save workspace records, preferences, study attachments and the focus timer in SQLite or IndexedDB.
+- Added workspace switching and local storage usage, browser persistence, JSON import and device data deletion.
+- Recover local timers on restart and prevent duplicate focus history when two windows advance the same timer.
+
 ## 0.3.0-alpha.1
 
 - Added feature controls, ordered navigation and more options for Today.

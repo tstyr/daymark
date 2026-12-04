@@ -123,15 +123,26 @@ void main() {
     timer.dispose();
   });
 
-  testWidgets('regular entry requires configured sign-in', (tester) async {
-    await tester.pumpWidget(const DaymarkApp());
-    await tester.pumpAndSettle();
-    expect(find.text('Sign in with Google'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
-    );
-  });
+  testWidgets(
+    'regular entry offers local, cloud, demo and self-hosted workspaces',
+    (tester) async {
+      await tester.pumpWidget(
+        DaymarkApp(
+          openLocalStorage: () async =>
+              throw StateError('No browser or app storage in widget test'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Start without an account'), findsOneWidget);
+      expect(find.text('Sign in with Google'), findsOneWidget);
+      expect(find.text('Try the demo'), findsOneWidget);
+      expect(find.text('Connect to a self-hosted server'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNotNull,
+      );
+    },
+  );
 
   testWidgets('demo opens Today, adds a task and navigates with shortcuts', (
     tester,

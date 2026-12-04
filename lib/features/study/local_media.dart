@@ -35,6 +35,8 @@ class StudyMediaStore {
   Future<Uint8List?> get(String card, String kind) async {
     try {
       await _writes;
+      if (workspace.local)
+        return await workspace.localStorage!.media(card, kind);
       final value = (await _read())['$card:$kind'];
       return value == null ? null : base64Decode(value);
     } catch (_) {
@@ -44,15 +46,20 @@ class StudyMediaStore {
 
   Future<void> set(String card, String kind, Uint8List? data) {
     if (workspace.demo || _deleted) return Future.value();
+    final epoch = workspace.localEpoch;
     final operation = _writes.then((_) async {
       if (_deleted) return;
+      if (data != null && data.length > maxFile) {
+        throw const FormatException('File exceeds 512 KiB');
+      }
+      if (workspace.local) {
+        await workspace.localStorage!.saveMedia(epoch, card, kind, data);
+        return;
+      }
       final files = await _read();
       if (data == null) {
         files.remove('$card:$kind');
       } else {
-        if (data.length > maxFile) {
-          throw const FormatException('File exceeds 512 KiB');
-        }
         files['$card:$kind'] = base64Encode(data);
       }
       final raw = jsonEncode(files);
@@ -69,7 +76,7 @@ class StudyMediaStore {
   }
 
   Future<void> clear() async {
-    if (workspace.demo) return;
+    if (!workspace.cloud) return;
     _deleted = true;
     await _writes;
     await _storage.remove(_key);

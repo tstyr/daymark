@@ -23,8 +23,9 @@ import 'google_record.dart';
 import 'module_settings.dart';
 
 class SettingsBody extends ConsumerWidget {
-  const SettingsBody({super.key, required this.logout});
+  const SettingsBody({super.key, required this.logout, this.switchWorkspace});
   final Future<void> Function() logout;
+  final Future<void> Function()? switchWorkspace;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -219,7 +220,43 @@ class SettingsBody extends ConsumerWidget {
               'deadlineCompact',
             ),
           ]),
-        if (!workspace.demo)
+        group(context.l('ワークスペース', 'Workspace'), [
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: Text(context.l('保存モード', 'Storage mode')),
+            subtitle: Text(switch (workspace.mode) {
+              WorkspaceMode.local => context.l(
+                'ローカル · この端末に保存',
+                'Local · stored on this device',
+              ),
+              WorkspaceMode.cloud => context.l(
+                'クラウド · Supabase と同期',
+                'Cloud · syncs with Supabase',
+              ),
+              WorkspaceMode.demo => context.l(
+                'デモ · サンプルデータ',
+                'Demo · sample data',
+              ),
+            }),
+          ),
+          if (workspace.local)
+            ListTile(
+              title: Text(context.l('クラウド同期', 'Cloud sync')),
+              subtitle: Text(
+                context.l(
+                  'ローカルのデータはこの端末に保存されます。クラウドに切り替えても転送されません。',
+                  'Your local data stays on this device when you switch to a cloud workspace.',
+                ),
+              ),
+            ),
+          if (switchWorkspace != null)
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: Text(context.l('ワークスペースを切り替える', 'Switch workspace')),
+              onTap: workspace.hasUnsavedLocalEdits ? null : switchWorkspace,
+            ),
+        ]),
+        if (workspace.cloud)
           group(context.l('アカウントと同期', 'Account and sync'), [
             ListTile(
               leading: const Icon(Icons.sync_rounded),
@@ -336,7 +373,7 @@ class SettingsBody extends ConsumerWidget {
             title: Text(context.l('JSON インポート', 'Import JSON')),
             onTap: () => editor<void>(context, _Import(workspace)),
           ),
-          if (!workspace.demo)
+          if (workspace.cloud)
             ListTile(
               leading: const Icon(Icons.cleaning_services_outlined),
               title: Text(context.l('端末キャッシュを削除', 'Clear device cache')),
@@ -344,6 +381,51 @@ class SettingsBody extends ConsumerWidget {
                   ? null
                   : () => workspace.clearCache(),
             ),
+          if (workspace.local) ...[
+            _LocalStorageUsage(workspace),
+            if (kIsWeb)
+              ListTile(
+                leading: const Icon(Icons.sd_storage_outlined),
+                title: Text(
+                  context.l('永続ストレージを要求', 'Request persistent storage'),
+                ),
+                subtitle: Text(
+                  context.l(
+                    'ブラウザーのデータ削除や容量不足で失われる場合があります。',
+                    'Clearing browser data or running out of space can remove local data.',
+                  ),
+                ),
+                onTap: () async {
+                  final persisted = await workspace.localStorage!.database
+                      .requestPersistence();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        persisted == true
+                            ? context.l(
+                                '永続ストレージを使用しています',
+                                'Persistent storage enabled',
+                              )
+                            : context.l(
+                                'このブラウザーでは永続ストレージが許可されませんでした',
+                                'This browser did not grant persistent storage',
+                              ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_forever_outlined,
+                color: context.colors.danger,
+              ),
+              title: Text(context.l('ローカルデータを削除', 'Delete local data')),
+              onTap: () =>
+                  _deleteLocal(context, ref.read(focusProvider), workspace),
+            ),
+          ],
         ]),
         group(context.l('アプリ情報', 'About'), [
           ListTile(
@@ -386,6 +468,77 @@ class SettingsBody extends ConsumerWidget {
       ],
     );
   }
+
+  Future<void> _deleteLocal(
+    BuildContext context,
+    FocusController focus,
+    Workspace workspace,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          context.l('この端末のデータを削除しますか？', 'Delete data from this device?'),
+        ),
+        content: Text(
+          context.l(
+            'タスク、予定、教材、添付ファイル、集中履歴、設定を削除します。この操作は取り消せません。',
+            'This permanently deletes local tasks, events, study materials, attachments, focus history, and preferences.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l('キャンセル', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l('削除', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    var removed = false;
+    try {
+      await focus.waitForLocalStorage();
+      await workspace.deleteLocalData();
+      await focus.refresh();
+      removed = !workspace.storageError;
+    } catch (_) {
+      // The transaction preserves the previous data if it cannot commit.
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          removed
+              ? context.l('ローカルデータを削除しました', 'Local data deleted')
+              : context.l('ローカルデータを削除できませんでした', 'Could not delete local data'),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalStorageUsage extends StatelessWidget {
+  const _LocalStorageUsage(this.workspace);
+  final Workspace workspace;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int>(
+    future: workspace.localStorage!.database.usage(),
+    builder: (context, snapshot) => ListTile(
+      leading: const Icon(Icons.data_usage_rounded),
+      title: Text(context.l('ローカルデータ使用量', 'Local storage used')),
+      trailing: Text(switch (snapshot.data) {
+        final int bytes when bytes >= 1024 * 1024 =>
+          '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB',
+        final int bytes => '${(bytes / 1024).toStringAsFixed(1)} KiB',
+        null => snapshot.hasError ? context.l('取得できません', 'Unavailable') : '…',
+      }),
+    ),
+  );
 }
 
 class _TodayPreferences extends ConsumerWidget {
@@ -778,10 +931,15 @@ class _ExportState extends State<_Export> {
             ),
             Text(
               widget.format == 'JSON'
-                  ? context.l(
-                      '学習履歴と設定を含む現在のデータを書き出します。完全復元には対応していません。',
-                      'Includes current records, study history and settings. Full restore is unavailable.',
-                    )
+                  ? widget.workspace.local
+                        ? context.l(
+                            '学習履歴と設定を含むレコードを書き出します。添付ファイル・タイマー・集中履歴は含まれません。',
+                            'Exports records including study history and settings. Attachments, the timer, and focus history are excluded.',
+                          )
+                        : context.l(
+                            '学習履歴と設定を含む現在のデータを書き出します。完全復元には対応していません。',
+                            'Includes current records, study history and settings. Full restore is unavailable.',
+                          )
                   : context.l(
                       'タイトルと日付の一覧です。学習データと本文は JSON で書き出せます。',
                       'Lists titles and dates. Export JSON for study data and full record contents.',
@@ -846,6 +1004,24 @@ class _ImportState extends State<_Import> {
     super.dispose();
   }
 
+  Future<void> chooseFile() async {
+    try {
+      final selected = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (!mounted || selected == null) return;
+      final length = await selected.length();
+      if (length == null || length > 2000000) throw const FormatException();
+      final bytes = await selected.readAsBytes();
+      if (!mounted) return;
+      source.text = utf8.decode(bytes);
+      setState(() => invalid = false);
+    } catch (_) {
+      if (mounted) setState(() => invalid = true);
+    }
+  }
+
   Future<void> run() async {
     final List<Record> rows;
     try {
@@ -902,6 +1078,7 @@ class _ImportState extends State<_Import> {
                       : 2,
                 ),
       );
+    final clean = <Record>[];
     for (final row in sorted) {
       final data = {...row.data}
         ..removeWhere(
@@ -914,7 +1091,25 @@ class _ImportState extends State<_Import> {
       for (final field in ['projectId', 'taskId']) {
         data[field] = ids[data[field]];
       }
-      await widget.workspace.save(Record(ids[row.id]!, row.kind, data));
+      clean.add(Record(ids[row.id]!, row.kind, data));
+    }
+    if (widget.workspace.local) {
+      final added = await widget.workspace.addRecords(clean);
+      if (added != clean.length && mounted) {
+        setState(() => importing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.l('端末に保存できませんでした', 'Could not save to this device'),
+            ),
+          ),
+        );
+        return;
+      }
+    } else {
+      for (final row in clean) {
+        await widget.workspace.save(row);
+      }
     }
     if (mounted) Navigator.pop(context);
   }
@@ -928,6 +1123,19 @@ class _ImportState extends State<_Import> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionLabel(context.l('JSON インポート', 'Import JSON')),
+          if (widget.workspace.local) ...[
+            Text(
+              context.l(
+                '予定、締切、タスク、プロジェクト、ノート、習慣を追加できます。教材は暗記画面のインポートから追加してください。',
+                'Import events, deadlines, tasks, projects, notes, and habits. Use the Study importer for materials.',
+              ),
+            ),
+            TextButton.icon(
+              onPressed: importing ? null : chooseFile,
+              icon: const Icon(Icons.file_open_outlined),
+              label: Text(context.l('JSON ファイルを開く', 'Open JSON file')),
+            ),
+          ],
           TextField(
             controller: source,
             minLines: 5,

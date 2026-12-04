@@ -5,7 +5,6 @@ import 'app/app.dart';
 import 'app/demo.dart';
 import 'core/browser_auth.dart'
     if (dart.library.js_interop) 'core/browser_auth_web.dart';
-import 'core/config.dart';
 
 Future<void> main() async {
   final oauthReturn = takeOAuthReturn();
@@ -14,6 +13,5 @@ Future<void> main() async {
     runApp(DaymarkApp(samples: demoRecords));
     return;
   }
-  await AppConfig.loadConnection();
   runApp(DaymarkApp(oauthReturn: oauthReturn));
 }

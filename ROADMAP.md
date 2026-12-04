@@ -22,7 +22,7 @@ Keep GitHub Releases as the download channel. Preserve the package ID `dev.dayma
 
 Continue preparing Google sign-in for the hosted workspace once the operator, policies and authorization are confirmed. Calendar and Tasks stay paused until their approvals are in place.
 
-Evaluate an account-free workspace that starts empty and stores tasks, study data and review history on the device. For the Web version, use persistent browser storage scoped to the local workspace. Keep it separate from samples and from signed-in workspaces, with no automatic upload. Include export and import so users can recover their data after browser storage is cleared or move to another device.
+Local Workspace starts empty and stores tasks, study data and review history on the device. Remaining work includes complete backup and restore with attachments and focus history, and an opt-in transfer preview with duplicate detection for users who want to move data to the cloud. [Local Workspace](docs/local-workspace.md)
 
 Core, Planning, Habits, Focus, Notes, Study, Statistics, Integrations and Extensions share the existing storage and sync boundaries. Audio, device activity and Automation are future modules. Spotify, Apple Music, local audio, Discord, GitHub activity and cross-device summaries need explicit platform permission and private storage designs. [Plugin API](docs/plugin-api.md)
 

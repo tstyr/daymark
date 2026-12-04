@@ -114,6 +114,7 @@ class _TaskEditorState extends State<TaskEditor> {
   late String _project, _parent, _repeat;
   late int _priority;
   late bool _expanded;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -176,8 +177,8 @@ class _TaskEditorState extends State<TaskEditor> {
     });
   }
 
-  void _save() {
-    if (widget.original?.flag('readOnly') == true) return;
+  Future<void> _save() async {
+    if (_saving || widget.original?.flag('readOnly') == true) return;
     if (!_form.currentState!.validate()) return;
     final old =
         widget.original ??
@@ -202,13 +203,17 @@ class _TaskEditorState extends State<TaskEditor> {
           .toSet()
           .toList(),
     });
-    unawaited(
-      widget.workspace.save(
-        changed,
-        basedOnEditorVersion: widget.original != null,
-      ),
+    final saved = widget.workspace.save(
+      changed,
+      basedOnEditorVersion: widget.original != null,
     );
-    Navigator.pop(context);
+    if (widget.workspace.local) {
+      setState(() => _saving = true);
+      await saved;
+    } else {
+      unawaited(saved);
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -495,7 +500,7 @@ class _TaskEditorState extends State<TaskEditor> {
                   ),
                   if (original?.flag('readOnly') != true)
                     FilledButton(
-                      onPressed: _save,
+                      onPressed: _saving ? null : _save,
                       child: Text(context.l('保存', 'Save')),
                     ),
                 ],

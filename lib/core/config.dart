@@ -5,7 +5,7 @@ import 'platform_connection.dart'
     if (dart.library.js_interop) 'platform_connection_web.dart';
 
 abstract final class AppConfig {
-  static const version = '0.3.0-alpha.1';
+  static const version = '0.3.1-alpha.1';
   static const official =
       String.fromEnvironment('DAYMARK_DISTRIBUTION') == 'official';
   static const repositoryUrl = 'https://github.com/tstyr/daymark';
@@ -42,6 +42,34 @@ abstract final class AppConfig {
   static const termsUrl = String.fromEnvironment('DAYMARK_TERMS_URL');
   static const androidCallback = 'dev.daymark.app://auth/callback';
   static const windowsCallback = 'http://127.0.0.1:43837/auth/callback';
+
+  static bool validSelfHostedConnection(String url, String key) =>
+      _isEndpoint(url) && _publicKey(key);
+
+  static bool setSelfHostedConnection(String url, String key) {
+    if (!validSelfHostedConnection(url, key)) return false;
+    _localUrl = url;
+    _localKey = key;
+    return true;
+  }
+
+  static void resetConnection() {
+    _localUrl = null;
+    _localKey = null;
+    _realtimeEnabled = const bool.fromEnvironment(
+      'DAYMARK_REALTIME_ENABLED',
+      defaultValue: !official,
+    );
+    _calendarEnabled = const bool.fromEnvironment(
+      'DAYMARK_GOOGLE_CALENDAR_ENABLED',
+      defaultValue: !official,
+    );
+    _tasksEnabled = const bool.fromEnvironment(
+      'DAYMARK_GOOGLE_TASKS_ENABLED',
+      defaultValue: !official,
+    );
+    _googleLoginEnabled = true;
+  }
 
   static Future<void> loadConnection() async {
     if (_builtUrl.isNotEmpty || _builtKey.isNotEmpty) {

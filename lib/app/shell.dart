@@ -29,8 +29,9 @@ import 'navigation.dart';
 import 'theme.dart';
 
 class WorkspaceShell extends ConsumerStatefulWidget {
-  const WorkspaceShell({super.key, required this.logout});
+  const WorkspaceShell({super.key, required this.logout, this.switchWorkspace});
   final Future<void> Function() logout;
+  final Future<void> Function()? switchWorkspace;
   @override
   ConsumerState<WorkspaceShell> createState() => _WorkspaceShellState();
 }
@@ -268,7 +269,10 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         openProject: (row) => go(WorkspacePage.tasks, project: row),
       ),
       WorkspacePage.extensions => const ExtensionsBody(),
-      WorkspacePage.settings => SettingsBody(logout: widget.logout),
+      WorkspacePage.settings => SettingsBody(
+        logout: widget.logout,
+        switchWorkspace: widget.switchWorkspace,
+      ),
       WorkspacePage.more => Group(
         child: divided(context, [
           for (final entry in orderedPages(
@@ -506,9 +510,11 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                           borderRadius: BorderRadius.circular(9),
                         ),
                         child: Icon(
-                          workspace.demo
-                              ? Icons.science_outlined
-                              : Icons.person_outline_rounded,
+                          switch (workspace.mode) {
+                            WorkspaceMode.demo => Icons.science_outlined,
+                            WorkspaceMode.local => Icons.devices_outlined,
+                            WorkspaceMode.cloud => Icons.person_outline_rounded,
+                          },
                           size: 17,
                           color: p.accent,
                         ),
@@ -516,9 +522,20 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          workspace.demo
-                              ? context.l('デモワークスペース', 'Demo workspace')
-                              : context.l('Google アカウント', 'Google account'),
+                          switch (workspace.mode) {
+                            WorkspaceMode.demo => context.l(
+                              'デモワークスペース',
+                              'Demo workspace',
+                            ),
+                            WorkspaceMode.local => context.l(
+                              'ローカルワークスペース',
+                              'Local workspace',
+                            ),
+                            WorkspaceMode.cloud => context.l(
+                              'クラウドワークスペース',
+                              'Cloud workspace',
+                            ),
+                          },
                           maxLines: 2,
                           style: TextStyle(
                             color: p.muted,
@@ -541,6 +558,72 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final status = workspace.syncStatus;
     if (status == WorkspaceSync.clean || workspace.demo) {
       return const SizedBox.shrink();
+    }
+    if (workspace.local) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 13),
+        child: Group(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.storage_rounded,
+                  color: context.colors.warning,
+                ),
+                title: Text(
+                  workspace.localConflict
+                      ? context.l(
+                          '別のウィンドウでデータが変更されました',
+                          'Data changed in another window',
+                        )
+                      : context.l(
+                          '端末への保存に失敗しました',
+                          'Could not save to this device',
+                        ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Wrap(
+                  children: [
+                    if (!workspace.localConflict)
+                      TextButton(
+                        onPressed: workspace.hasUnsavedLocalEdits
+                            ? workspace.retryLocalSave
+                            : workspace.refreshLocal,
+                        child: Text(context.l('再試行', 'Retry')),
+                      ),
+                    if (workspace.hasUnsavedLocalEdits) ...[
+                      TextButton(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: workspace.unsavedLocalJson),
+                          );
+                        },
+                        child: Text(
+                          context.l('未保存の変更をコピー', 'Copy unsaved edits'),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: workspace.discardUnsavedLocalEdits,
+                        child: Text(
+                          context.l('未保存の変更を破棄', 'Discard unsaved edits'),
+                        ),
+                      ),
+                    ] else if (workspace.localConflict)
+                      TextButton(
+                        onPressed: workspace.discardUnsavedLocalEdits,
+                        child: Text(context.l('閉じる', 'Dismiss')),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
     final label = switch (status) {
       WorkspaceSync.storageError => context.l(

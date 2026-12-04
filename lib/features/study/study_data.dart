@@ -258,6 +258,9 @@ class StudyLibrary {
               })
             : change.after,
     ], basedOnEditorVersion: true);
+    if (workspace.local && workspace.storageError) {
+      throw StateError('Could not save the study import to the device.');
+    }
   }
 
   Future<bool> undoImport(StudyImportPlan plan) async {
@@ -287,7 +290,7 @@ class StudyLibrary {
       restored.add(current.change({}, deleted: true));
     }
     await workspace.saveMany(restored, basedOnEditorVersion: true);
-    return true;
+    return !workspace.local || !workspace.storageError;
   }
 
   Future<void> recordReview(

@@ -10,4 +10,6 @@ Windows packages use application-local Microsoft Visual C++ runtime libraries fr
 
 The vendored Windows secure-storage plugin retains its [upstream license](../third_party/flutter_secure_storage_windows/LICENSE).
 
+Native Local Workspace builds bundle [SQLite](https://sqlite.org/copyright.html) in the public domain through [sqlite3](https://pub.dev/packages/sqlite3/versions/3.5.2) (MIT). [path_provider](https://pub.dev/packages/path_provider/versions/2.1.6) (BSD-3-Clause) selects the per-user application data directory.
+
 The Web build serves Flutter’s default Roboto fallback and Noto Sans Symbols locally. Their [Apache 2.0](../web/fonts/roboto/) and [SIL Open Font License](../web/fonts/notosanssymbols/) notices ship with the static files. For scripts outside the bundled fonts, self-hosts can add font fallbacks under the same static base.

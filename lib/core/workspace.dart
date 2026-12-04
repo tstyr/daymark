@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'local_database.dart';
+import 'local_workspace_storage.dart';
 import 'modules.dart';
 import 'reconnect.dart' if (dart.library.js_interop) 'reconnect_web.dart';
 import 'record.dart';
@@ -55,22 +57,37 @@ enum WorkspaceSync {
   storageError,
 }
 
+enum WorkspaceMode { local, cloud, demo }
+
 class Workspace extends ChangeNotifier {
   Workspace.demo(Iterable<Record> seed)
-    : client = null,
+    : mode = WorkspaceMode.demo,
+      client = null,
       owner = 'demo',
+      localStorage = null,
       _storage = const SecureWorkspaceStorage() {
     _server.addEntries(seed.map((row) => MapEntry(row.id, row)));
   }
 
   Workspace.cloud(
-    this.client,
+    SupabaseClient cloudClient,
     this.owner, {
     this._storage = const SecureWorkspaceStorage(),
-  });
+  }) : mode = WorkspaceMode.cloud,
+       client = cloudClient,
+       localStorage = null;
 
+  Workspace.local(LocalWorkspaceStorage storage)
+    : mode = WorkspaceMode.local,
+      client = null,
+      owner = 'device-local',
+      _storage = storage,
+      localStorage = storage;
+
+  final WorkspaceMode mode;
   final SupabaseClient? client;
   final String owner;
+  final LocalWorkspaceStorage? localStorage;
   final WorkspaceStorage _storage;
   final _server = <String, Record>{};
   final _queue = <Mutation>[];
@@ -107,9 +124,16 @@ class Workspace extends ChangeNotifier {
   bool offline = false;
   bool _networkError = false;
   bool storageError = false;
+  bool localConflict = false;
+  String? localEpoch;
+  int _localRevision = -1;
+  List<({Record? before, Record after})> _localUnsaved = const [];
   DateTime? lastSync;
 
-  bool get demo => client == null;
+  bool get demo => mode == WorkspaceMode.demo;
+  bool get cloud => mode == WorkspaceMode.cloud;
+  bool get local => mode == WorkspaceMode.local;
+  bool get hasUnsavedLocalEdits => _localUnsaved.isNotEmpty;
   int get pending => _queue.length;
   WorkspaceSync get syncStatus => switch ((
     storageError,
@@ -150,7 +174,15 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> start() async {
-    if (!demo) {
+    if (local) {
+      await _readLocal();
+      if (_disposed) return;
+      _poll = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => unawaited(sync()),
+      );
+    }
+    if (cloud) {
       try {
         final raw = await _storage.read(_key);
         if (_disposed) return;
@@ -235,7 +267,13 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<List<Record>> exportRows() async {
-    if (!demo) {
+    if (local) {
+      return (await localStorage!.rows()).values.values
+          .map(localStorage!.decodeRecord)
+          .where((row) => !row.deleted)
+          .toList();
+    }
+    if (cloud) {
       while (_working && !_disposed) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
@@ -246,7 +284,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> clearCache({bool force = false}) async {
-    if (demo || (_queue.isNotEmpty && !force)) return;
+    if (!cloud || (_queue.isNotEmpty && !force)) return;
     // An in-flight sync may finish after account deletion.
     if (force) _cacheDisabled = true;
     await _stored;
@@ -260,6 +298,10 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> save(Record row, {bool basedOnEditorVersion = false}) async {
+    if (local) {
+      await _saveLocal([row], basedOnEditorVersion: basedOnEditorVersion);
+      return;
+    }
     final current = get(row.id);
     final base = basedOnEditorVersion ? row.version : current?.version ?? 0;
     final updated = row.change({}, version: base + 1);
@@ -278,6 +320,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<int> addRecords(Iterable<Record> rows) async {
+    if (local) return _saveLocal(rows, insertOnly: true);
     var added = 0;
     final ids = {..._server.keys, ..._queue.map((entry) => entry.record.id)};
     for (final row in rows) {
@@ -303,6 +346,10 @@ class Workspace extends ChangeNotifier {
     Iterable<Record> rows, {
     bool basedOnEditorVersion = false,
   }) async {
+    if (local) {
+      await _saveLocal(rows, basedOnEditorVersion: basedOnEditorVersion);
+      return;
+    }
     final current = {
       ..._server,
       for (final entry in _queue) entry.record.id: entry.record,
@@ -372,7 +419,11 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> sync({bool includeInactive = false}) async {
-    if (demo || _disposed || _cacheDisabled || !ready) return;
+    if (local) {
+      await refreshLocal();
+      return;
+    }
+    if (!cloud || _disposed || _cacheDisabled || !ready) return;
     if (_working) {
       _dirty = true;
       return;
@@ -574,7 +625,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> syncGoogleSoon(String service) async {
-    if (demo ||
+    if (!cloud ||
         _disposed ||
         !modules.enabled(ModuleId.integrations) ||
         !AppConfig.googleSyncEnabled(service)) {
@@ -591,13 +642,13 @@ class Workspace extends ChangeNotifier {
   }
 
   void _schedule([Duration delay = const Duration(milliseconds: 380)]) {
-    if (_disposed || demo) return;
+    if (_disposed || !cloud) return;
     _refresh?.cancel();
     _refresh = Timer(delay, () => unawaited(sync()));
   }
 
   Future<void> _persist() {
-    if (demo || _disposed || _cacheDisabled) return Future.value();
+    if (!cloud || _disposed || _cacheDisabled) return Future.value();
     final snapshot = jsonEncode({
       'syncedThrough': {
         for (final entry in _syncedThrough.entries)
@@ -619,6 +670,167 @@ class Workspace extends ChangeNotifier {
       }
     });
     return _stored;
+  }
+
+  Future<T> _serializeLocal<T>(Future<T> Function() action) {
+    final next = _stored.then((_) => action());
+    _stored = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
+  Future<void> _readLocal({bool force = false}) async {
+    if (_disposed) return;
+    try {
+      if (!force && _localRevision >= 0) {
+        final meta = await localStorage!.metadata();
+        if (meta.revision == _localRevision && meta.epoch == localEpoch) return;
+      }
+      final snapshot = await localStorage!.rows();
+      final rows = {
+        for (final value in snapshot.values.values)
+          localStorage!.decodeRecord(value),
+      };
+      if (_disposed) return;
+      if (_localRevision >= 0 && snapshot.epoch != localEpoch) {
+        _localUnsaved = const [];
+        localConflict = false;
+      }
+      localEpoch = snapshot.epoch;
+      _localRevision = snapshot.revision;
+      _server
+        ..clear()
+        ..addEntries(rows.map((row) => MapEntry(row.id, row)));
+      storageError = _localUnsaved.isNotEmpty;
+      _notify();
+    } catch (_) {
+      storageError = true;
+      _notify();
+    }
+  }
+
+  Future<void> refreshLocal() async {
+    if (_disposed || !local) return;
+    await _serializeLocal(_readLocal);
+  }
+
+  Future<int> _saveLocal(
+    Iterable<Record> rows, {
+    bool insertOnly = false,
+    bool basedOnEditorVersion = false,
+  }) {
+    final input = rows.toList();
+    final epoch = localEpoch;
+    return _serializeLocal(() async {
+      if (_disposed || epoch != localEpoch) return 0;
+      final changes = <String, ({Record? before, Record after})>{};
+      for (final row in input) {
+        final entry = changes[row.id];
+        final before = entry == null ? _server[row.id] : entry.before;
+        if (insertOnly && (before != null || entry != null)) continue;
+        final base = before?.version ?? 0;
+        if (basedOnEditorVersion && row.version != base) {
+          _holdLocalEdits([
+            for (final item in input) (before: _server[item.id], after: item),
+          ]);
+          localConflict = true;
+          storageError = true;
+          _notify();
+          return 0;
+        }
+        changes[row.id] = (
+          before: before,
+          after: row.change({}, version: base + 1),
+        );
+      }
+      if (changes.isEmpty) return 0;
+      if (_localRevision < 0 || hasUnsavedLocalEdits) {
+        _holdLocalEdits(changes.values);
+        storageError = true;
+        _notify();
+        return 0;
+      }
+      return _commitLocal(epoch, changes.values.toList());
+    });
+  }
+
+  void _holdLocalEdits(Iterable<({Record? before, Record after})> changes) {
+    _localUnsaved = {
+      for (final change in [..._localUnsaved, ...changes])
+        change.after.id: change,
+    }.values.toList();
+  }
+
+  Future<int> _commitLocal(
+    String? epoch,
+    List<({Record? before, Record after})> changes,
+  ) async {
+    final beforeRevision = _localRevision;
+    try {
+      await localStorage!.saveRows(epoch: epoch, mutations: changes);
+      for (final edit in changes) {
+        _server[edit.after.id] = edit.after;
+      }
+      if (identical(_localUnsaved, changes)) _localUnsaved = const [];
+      localConflict = localConflict && hasUnsavedLocalEdits;
+      storageError = hasUnsavedLocalEdits;
+      _notify();
+    } on LocalConflict {
+      await _readLocal(force: true);
+      if (epoch == localEpoch) _localUnsaved = changes;
+      localConflict = true;
+      storageError = true;
+    } catch (_) {
+      _localUnsaved = changes;
+      storageError = true;
+    }
+    if (storageError) {
+      _notify();
+      return 0;
+    }
+    try {
+      final meta = await localStorage!.metadata();
+      if (meta.epoch == epoch && meta.revision == beforeRevision + 1) {
+        _localRevision = meta.revision;
+      } else {
+        await _readLocal(force: true);
+      }
+    } catch (_) {
+      // The commit succeeded. The next refresh can read its new revision.
+    }
+    return changes.length;
+  }
+
+  String get unsavedLocalJson =>
+      jsonEncode(_localUnsaved.map((edit) => edit.after.toJson()).toList());
+
+  Future<void> retryLocalSave() async {
+    if (!local || localConflict) return;
+    await _serializeLocal(() async {
+      if (_localRevision < 0) await _readLocal(force: true);
+      if (!_disposed && _localUnsaved.isNotEmpty)
+        await _commitLocal(localEpoch, _localUnsaved);
+    });
+  }
+
+  Future<void> discardUnsavedLocalEdits() async {
+    if (!local) return;
+    await _serializeLocal(() async {
+      _localUnsaved = const [];
+      localConflict = false;
+      storageError = false;
+      _notify();
+    });
+  }
+
+  Future<void> waitForStorage() => _stored;
+
+  Future<void> deleteLocalData() {
+    final epoch = localEpoch;
+    return _serializeLocal(() async {
+      if (!local || _disposed || epoch != localEpoch) return;
+      await localStorage!.clearWorkspace(epoch);
+      await _readLocal(force: true);
+    });
   }
 
   void _notify() {

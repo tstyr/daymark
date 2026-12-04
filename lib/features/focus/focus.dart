@@ -9,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config.dart';
+import '../../core/local_database.dart';
+import '../../core/local_workspace_storage.dart';
 import '../../core/modules.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
@@ -51,9 +53,19 @@ String clockText(int seconds) {
 }
 
 class FocusController extends ChangeNotifier {
-  FocusController(this.client, this.owner);
+  FocusController(this.client, this.owner) : _local = null, _deviceClock = null;
+  FocusController.local(this._local, this.owner, {DateTime Function()? clock})
+    : client = null,
+      _deviceClock = clock ?? DateTime.now;
   final SupabaseClient? client;
   final String owner;
+  final LocalWorkspaceStorage? _local;
+  final DateTime Function()? _deviceClock;
+  static const _stateKey = 'focus/state';
+  static const _historyPrefix = 'focus/history/';
+  String? _localState, _localEpoch;
+  bool _readLocalOnce = false;
+  Future<void> _localWrite = Future.value();
   final tick = ValueNotifier<int>(0);
   final started = ValueNotifier<String?>(null);
   final ambient = AmbientMix();
@@ -77,13 +89,17 @@ class FocusController extends ChangeNotifier {
   int? _lastAdvance;
   Map<String, dynamic>? _unconfirmed;
 
-  DateTime get _now => _serverAt.add(_watch.elapsed);
+  DateTime get _now =>
+      _deviceClock?.call().toUtc() ?? _serverAt.add(_watch.elapsed);
   bool get active => timer?.active ?? false;
+  bool get deviceLocal => _local != null;
   String get _key => 'daymark.focus.v1.$owner';
 
   Future<void> start([Workspace? workspace]) async {
     _audioWorkspace = workspace;
     workspace?.addListener(_observeModule);
+    if (_local != null) await _refreshLocal();
+    if (_disposed) return;
     if (client == null) {
       _hydrated = true;
       _observeModule();
@@ -134,6 +150,14 @@ class FocusController extends ChangeNotifier {
       const Duration(milliseconds: 220),
       (_) => _project(),
     );
+    if (_local != null) {
+      _poll = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => unawaited(refresh()),
+      );
+      unawaited(refresh());
+      return;
+    }
     if (client == null) return;
     if (AppConfig.realtimeEnabled) {
       _channel = client!.channel('timer:$owner')
@@ -208,6 +232,10 @@ class FocusController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    if (_local != null) {
+      if (_enabled) await _refreshLocal();
+      return;
+    }
     if (_disposed || !_enabled || client == null || busy || _reading) return;
     if (_unconfirmed != null) {
       await _send(_unconfirmed!);
@@ -237,8 +265,14 @@ class FocusController extends ChangeNotifier {
     Map<String, dynamic> options = const {},
   ]) async {
     if (busy || _disposed || !_enabled) return;
+    if (_local != null) {
+      if (!_readLocalOnce) return;
+      _localWrite = _commandLocal(action, options);
+      await _localWrite;
+      return;
+    }
     if (client == null) {
-      _demoCommand(action, options);
+      _deviceCommand(action, options);
       if (action == 'start' && timer?.running == true) {
         started.value = timer?.json['session_id'] as String?;
       }
@@ -258,6 +292,105 @@ class FocusController extends ChangeNotifier {
     };
     _unconfirmed = request;
     await _send(request);
+  }
+
+  Future<void> waitForLocalStorage() => _localWrite;
+
+  Future<void> _refreshLocal() async {
+    if (_disposed || busy || _reading) return;
+    _reading = true;
+    var changed = false;
+    try {
+      final meta = await _local!.database.read(keys: {_stateKey});
+      if (_disposed || busy) return;
+      if (!_readLocalOnce ||
+          failed ||
+          meta.epoch != _localEpoch ||
+          meta.values[_stateKey] != _localState) {
+        final current = await _local.database.read(
+          prefix: LocalWorkspaceStorage.focusPrefix,
+        );
+        if (_disposed || busy) return;
+        final raw = current.values[_stateKey] as String?;
+        final logs =
+            [
+              for (final entry in current.values.entries)
+                if (entry.key.startsWith(_historyPrefix))
+                  jsonDecode(entry.value as String) as Map<String, dynamic>,
+            ]..sort(
+              (a, b) =>
+                  (b['ended_at'] as String).compareTo(a['ended_at'] as String),
+            );
+        timer = raw == null
+            ? null
+            : FocusState(jsonDecode(raw) as Map<String, dynamic>);
+        entries
+          ..clear()
+          ..addAll(logs);
+        _readLocalOnce = true;
+        _localState = raw;
+        _localEpoch = current.epoch;
+        _lastAdvance = null;
+        failed = false;
+        changed = true;
+      }
+    } catch (_) {
+      changed = !failed;
+      failed = true;
+    } finally {
+      _reading = false;
+      _project();
+      if (changed) _notify();
+    }
+  }
+
+  Future<void> _commandLocal(
+    String action,
+    Map<String, dynamic> options,
+  ) async {
+    final before = timer;
+    final oldEntries = entries.length;
+    busy = true;
+    conflict = false;
+    _notify();
+    try {
+      _deviceCommand(action, options);
+      final next = timer;
+      if (identical(before, next)) return;
+      final entry = entries.length > oldEntries ? entries.removeAt(0) : null;
+      timer = before;
+      final state = jsonEncode(next!.json);
+      await _local!.database.write(
+        expected: {localEpochKey: _localEpoch, _stateKey: _localState},
+        changes: {
+          _stateKey: state,
+          if (entry != null)
+            '$_historyPrefix${before!.json['session_id']}/${before.version}':
+                jsonEncode(entry),
+        },
+      );
+      _localState = state;
+      timer = next;
+      if (entry != null) entries.insert(0, entry);
+      failed = false;
+      if (!_disposed && action == 'start' && next.running) {
+        started.value = next.json['session_id'] as String?;
+      }
+    } catch (error) {
+      timer = before;
+      if (entries.length > oldEntries) entries.removeAt(0);
+      conflict = error is LocalConflict;
+      failed = !conflict;
+    } finally {
+      busy = false;
+      if (conflict) {
+        await _refreshLocal();
+        _notify();
+      } else {
+        _project();
+        _notify();
+      }
+    }
   }
 
   Future<void> _send(Map<String, dynamic> request) async {
@@ -344,13 +477,17 @@ class FocusController extends ChangeNotifier {
         t.duration != null &&
         t.running &&
         !busy &&
+        !_reading &&
+        !failed &&
+        _hydrated &&
+        _audioWorkspace?.ready != false &&
         _lastAdvance != t.version) {
       _lastAdvance = t.version;
       unawaited(command('advance'));
     }
   }
 
-  void _demoCommand(String action, Map<String, dynamic> options) {
+  void _deviceCommand(String action, Map<String, dynamic> options) {
     final t = timer;
     final now = _now;
     final timestamp = now.toIso8601String();
@@ -408,9 +545,12 @@ class FocusController extends ChangeNotifier {
         });
       case 'end' || 'advance':
         if (elapsed != 0) {
+          final ended = action == 'advance' && t.duration != null
+              ? t.anchor.add(Duration(seconds: t.duration! - t.accumulated))
+              : now;
           entries.insert(0, {
             'seconds': elapsed,
-            'ended_at': timestamp,
+            'ended_at': ended.toIso8601String(),
             'phase': t.phase,
             'mode': t.mode.name,
             'task_id': t.taskId,

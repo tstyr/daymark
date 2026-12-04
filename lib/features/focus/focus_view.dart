@@ -268,7 +268,17 @@ class _FocusBodyState extends ConsumerState<FocusBody> {
               ),
               if (focus.failed || focus.conflict)
                 Text(
-                  focus.conflict
+                  focus.deviceLocal
+                      ? focus.conflict
+                            ? context.l(
+                                '別のウィンドウでタイマーが変更されました',
+                                'Another window changed the timer',
+                              )
+                            : context.l(
+                                'タイマーを端末に保存できませんでした',
+                                'Could not save the timer to this device',
+                              )
+                      : focus.conflict
                       ? context.l(
                           '別の端末でタイマーが変更されました',
                           'Another device changed the timer',

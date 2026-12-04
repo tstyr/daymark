@@ -16,7 +16,7 @@ class GoogleRecordButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final service = record.kind == Kind.event ? 'calendar' : 'tasks';
-    if (workspace.demo || !AppConfig.googleSyncEnabled(service)) {
+    if (!workspace.cloud || !AppConfig.googleSyncEnabled(service)) {
       return const SizedBox.shrink();
     }
     return TextButton.icon(
