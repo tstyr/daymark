@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../app/theme.dart';
 import '../../core/config.dart';
+import '../../core/modules.dart';
 import '../../core/native_surface.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
@@ -15,6 +16,7 @@ import '../../design_system/components.dart';
 import '../focus/focus_view.dart';
 import '../today/today.dart';
 import 'google_record.dart';
+import 'module_settings.dart';
 
 class SettingsBody extends ConsumerWidget {
   const SettingsBody({super.key, required this.logout});
@@ -100,6 +102,11 @@ class SettingsBody extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         group(context.l('外観', 'Appearance'), [
+          ListTile(
+            title: Text(context.l('機能管理', 'Manage features')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => editor<void>(context, const ModuleSettings()),
+          ),
           choice(context.l('テーマ', 'Theme'), 'theme', 'system', {
             'system': context.l('システム連動', 'System'),
             'light': context.l('ライト', 'Light'),
@@ -149,52 +156,60 @@ class SettingsBody extends ConsumerWidget {
             onTap: () => editor<void>(context, _TodayPreferences(workspace)),
           ),
         ]),
-        group(context.l('集中', 'Focus'), [
-          duration(context.l('集中時間', 'Focus duration'), 'work', 25),
-          duration(context.l('短い休憩', 'Short break'), 'short', 5),
-          duration(context.l('長い休憩', 'Long break'), 'long', 15),
-          duration(
-            context.l('長い休憩までの回数', 'Rounds before a long break'),
-            'rounds',
-            4,
-            limit: 20,
-            isMinutes: false,
-          ),
-          duration(
-            context.l('Flowtime の作業と休憩の比率', 'Flowtime work to break ratio'),
-            'flowRatio',
-            5,
-            limit: 20,
-            isMinutes: false,
-          ),
-          flag(context.l('休憩を自動開始', 'Start breaks automatically'), 'autoBreak'),
-          flag(context.l('次の集中を自動開始', 'Start focus automatically'), 'autoWork'),
-          if (!kIsWeb)
-            ListTile(
-              title: Text(
-                context.l(
-                  '通知をこの端末に切り替える',
-                  'Toggle notifications on this device',
-                ),
-              ),
-              trailing: const Icon(Icons.notifications_outlined),
-              onTap: () => NativeSurface.designate(workspace),
+        if (workspace.modules.enabled(ModuleId.focus))
+          group(context.l('集中', 'Focus'), [
+            duration(context.l('集中時間', 'Focus duration'), 'work', 25),
+            duration(context.l('短い休憩', 'Short break'), 'short', 5),
+            duration(context.l('長い休憩', 'Long break'), 'long', 15),
+            duration(
+              context.l('長い休憩までの回数', 'Rounds before a long break'),
+              'rounds',
+              4,
+              limit: 20,
+              isMinutes: false,
             ),
-          flag(
-            context.l('終了通知を無音にする', 'Mute completion notifications'),
-            'muteNotification',
-          ),
-        ]),
-        group(context.l('カレンダーと締切', 'Calendar and deadlines'), [
-          flag(
-            context.l('週の始まりを日曜日にする', 'Start the week on Sunday'),
-            'sundayFirst',
-          ),
-          flag(
-            context.l('締切を D−日数で表示', 'Use D−days for deadlines'),
-            'deadlineCompact',
-          ),
-        ]),
+            duration(
+              context.l('Flowtime の作業と休憩の比率', 'Flowtime work to break ratio'),
+              'flowRatio',
+              5,
+              limit: 20,
+              isMinutes: false,
+            ),
+            flag(
+              context.l('休憩を自動開始', 'Start breaks automatically'),
+              'autoBreak',
+            ),
+            flag(
+              context.l('次の集中を自動開始', 'Start focus automatically'),
+              'autoWork',
+            ),
+            if (!kIsWeb)
+              ListTile(
+                title: Text(
+                  context.l(
+                    '通知をこの端末に切り替える',
+                    'Toggle notifications on this device',
+                  ),
+                ),
+                trailing: const Icon(Icons.notifications_outlined),
+                onTap: () => NativeSurface.designate(workspace),
+              ),
+            flag(
+              context.l('終了通知を無音にする', 'Mute completion notifications'),
+              'muteNotification',
+            ),
+          ]),
+        if (workspace.modules.enabled(ModuleId.planning))
+          group(context.l('カレンダーと締切', 'Calendar and deadlines'), [
+            flag(
+              context.l('週の始まりを日曜日にする', 'Start the week on Sunday'),
+              'sundayFirst',
+            ),
+            flag(
+              context.l('締切を D−日数で表示', 'Use D−days for deadlines'),
+              'deadlineCompact',
+            ),
+          ]),
         if (!workspace.demo)
           group(context.l('アカウントと同期', 'Account and sync'), [
             ListTile(
@@ -217,8 +232,10 @@ class SettingsBody extends ConsumerWidget {
                 child: Text(context.l('手動同期', 'Sync now')),
               ),
             ),
-            _GoogleSetting(workspace, 'calendar', 'Google Calendar'),
-            _GoogleSetting(workspace, 'tasks', 'Google Tasks'),
+            if (workspace.modules.enabled(ModuleId.integrations)) ...[
+              _GoogleSetting(workspace, 'calendar', 'Google Calendar'),
+              _GoogleSetting(workspace, 'tasks', 'Google Tasks'),
+            ],
             ListTile(
               leading: const Icon(Icons.logout_rounded),
               title: Text(context.l('ログアウト', 'Sign out')),
@@ -353,10 +370,7 @@ class _TodayPreferences extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(workspaceProvider).preferences;
-    final keys = <dynamic>{
-      ...prefs.strings('todayOrder').where(todaySections.contains),
-      ...todaySections,
-    }.toList();
+    final keys = orderedTodaySections(prefs).toList();
     final hidden = prefs.strings('todayHidden').toSet();
     return SizedBox(
       height: 470,

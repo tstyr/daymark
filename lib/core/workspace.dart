@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'modules.dart';
 import 'record.dart';
 
 final workspaceProvider = ChangeNotifierProvider<Workspace>(
@@ -96,6 +97,7 @@ class Workspace extends ChangeNotifier {
       _server[id];
   Record get preferences =>
       get(preferencesId) ?? const Record(preferencesId, Kind.preference, {});
+  ModulePreferences get modules => ModulePreferences(preferences);
 
   List<Record> rows(Kind kind, {bool archived = false}) {
     final visible = {..._server};
@@ -154,7 +156,15 @@ class Workspace extends ChangeNotifier {
               column: 'user_id',
               value: owner,
             ),
-            callback: (_) => _schedule(),
+            callback: (payload) {
+              final name =
+                  payload.newRecord['kind'] ?? payload.oldRecord['kind'];
+              final kind = Kind.values
+                  .where((item) => item.name == name)
+                  .firstOrNull;
+              if (kind == null || modules.enabled(moduleForKind(kind)))
+                _schedule();
+            },
           )
           ..subscribe((status, _) {
             if (status == RealtimeSubscribeStatus.subscribed) _schedule();
@@ -178,11 +188,10 @@ class Workspace extends ChangeNotifier {
 
   Future<List<Record>> exportRows() async {
     if (!demo) {
-      load(Kind.values);
       while (_working && !_disposed) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      await sync();
+      await sync(includeInactive: true);
       if (_disposed || offline) throw StateError('Workspace unavailable');
     }
     return [for (final kind in Kind.values) ...rows(kind, archived: true)];
@@ -314,7 +323,7 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  Future<void> sync() async {
+  Future<void> sync({bool includeInactive = false}) async {
     if (demo || _disposed || _cacheDisabled || !ready) return;
     if (_working) {
       _dirty = true;
@@ -418,7 +427,9 @@ class Workspace extends ChangeNotifier {
           _syncClockAvailable = false;
         }
       }
-      for (final kind in _activeKinds.toList()) {
+      final kinds = includeInactive ? Kind.values : _activeKinds.toList();
+      for (final kind in kinds) {
+        if (!includeInactive && !modules.enabled(moduleForKind(kind))) continue;
         const pageSize = 300;
         final through = _syncedThrough[kind];
         // Overlap catches updates committed after the previous read.
@@ -491,13 +502,13 @@ class Workspace extends ChangeNotifier {
 
   Future<void> _syncExternal() async {
     for (final service in ['calendar', 'tasks']) {
-      if (_disposed) return;
+      if (_disposed || !modules.enabled(ModuleId.integrations)) return;
       if (!AppConfig.googleSyncEnabled(service)) continue;
       try {
         final response = await client!.functions
             .invoke('google/status', body: {'service': service})
             .timeout(const Duration(seconds: 10));
-        if (_disposed) return;
+        if (_disposed || !modules.enabled(ModuleId.integrations)) return;
         if (response.data case final Map status
             when status['linked'] == true && status['available'] != false) {
           await client!.functions
@@ -511,7 +522,11 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> syncGoogleSoon(String service) async {
-    if (demo || _disposed || !AppConfig.googleSyncEnabled(service)) return;
+    if (demo ||
+        _disposed ||
+        !modules.enabled(ModuleId.integrations) ||
+        !AppConfig.googleSyncEnabled(service))
+      return;
     try {
       await client!.functions
           .invoke('google/sync', body: {'service': service})

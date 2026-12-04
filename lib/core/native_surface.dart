@@ -10,6 +10,7 @@ import '../features/focus/focus.dart';
 import '../features/planning/planning.dart'
     show habitScheduled, recordedHabit, setHabit;
 import '../features/tasks/tasks.dart' show toggleTask;
+import 'modules.dart';
 import 'record.dart';
 import 'workspace.dart';
 
@@ -66,7 +67,7 @@ class NativeSurface {
   Future<void> _action(String action) async {
     if (_closed) return;
     if (action == 'quick') {
-      quickAdd.value++;
+      if (workspace.modules.enabled(ModuleId.planning)) quickAdd.value++;
       return;
     }
     if (['pause', 'resume', 'end'].contains(action)) {
@@ -77,6 +78,7 @@ class NativeSurface {
     if (parts.length != 2) return;
     final row = workspace.get(parts[1]);
     if (row == null || row.deleted) return;
+    if (!workspace.modules.enabled(moduleForKind(row.kind))) return;
     if (parts.first == 'task' && row.kind == Kind.task && !row.flag('done')) {
       await toggleTask(workspace, row);
     } else if (parts.first == 'habit' && row.kind == Kind.habit) {
@@ -95,23 +97,27 @@ class NativeSurface {
         (!Platform.isAndroid && !Platform.isWindows)) {
       return;
     }
-    final timer = focus.timer;
+    final focusEnabled = workspace.modules.enabled(ModuleId.focus);
+    final timer = focusEnabled ? focus.timer : null;
     final prefs = workspace.preferences;
     final now = DateTime.now();
     final today = dayKey(now);
     final data = <String, Object?>{
       'japanese': _ja,
       'dark': _dark,
-      'active': focus.active,
+      'active': timer?.active == true,
       'running': timer?.running == true,
       'countdown': timer?.duration != null,
       'seconds': focus.tick.value,
       'version': timer?.version ?? 0,
       'title': workspace.get(timer?.taskId ?? '')?.title ?? '',
       'phase': timer?.phase ?? '',
-      'notify': workspace.demo
-          ? prefs.flag('demoNotifications')
-          : _device != null && prefs.string('notificationDevice') == _device,
+      'notify':
+          focusEnabled &&
+          (workspace.demo
+              ? prefs.flag('demoNotifications')
+              : _device != null &&
+                    prefs.string('notificationDevice') == _device),
       'sound': !prefs.flag('muteNotification'),
     };
     if (Platform.isAndroid && !workspace.demo) {
@@ -143,13 +149,27 @@ class NativeSurface {
         now,
       ).where((row) => row.time('end')?.isAfter(now) == true).firstOrNull;
       data.addAll({
-        'task': task?.title,
-        'taskId': task?.id,
-        'habit': habit?.title,
-        'habitId': habit?.id,
-        'deadline': deadline?.title,
-        'deadlineDate': deadline?.time('due')?.toIso8601String(),
-        'event': event?.title,
+        'task': workspace.modules.enabled(ModuleId.planning)
+            ? task?.title
+            : null,
+        'taskId': workspace.modules.enabled(ModuleId.planning)
+            ? task?.id
+            : null,
+        'habit': workspace.modules.enabled(ModuleId.habits)
+            ? habit?.title
+            : null,
+        'habitId': workspace.modules.enabled(ModuleId.habits)
+            ? habit?.id
+            : null,
+        'deadline': workspace.modules.enabled(ModuleId.planning)
+            ? deadline?.title
+            : null,
+        'deadlineDate': workspace.modules.enabled(ModuleId.planning)
+            ? deadline?.time('due')?.toIso8601String()
+            : null,
+        'event': workspace.modules.enabled(ModuleId.planning)
+            ? event?.title
+            : null,
       });
     }
     final previous = _last;

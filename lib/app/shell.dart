@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config.dart';
 import '../core/native_surface.dart';
+import '../core/modules.dart';
 import '../core/record.dart';
 import '../core/workspace.dart';
 import '../design_system/components.dart';
@@ -20,85 +21,8 @@ import '../features/statistics/statistics.dart';
 import '../features/study/study.dart';
 import '../features/tasks/tasks.dart';
 import '../features/today/today.dart';
+import 'navigation.dart';
 import 'theme.dart';
-
-enum WorkspacePage {
-  today,
-  inbox,
-  calendar,
-  tasks,
-  focus,
-  habits,
-  deadlines,
-  notes,
-  study,
-  statistics,
-  projects,
-  settings,
-  more,
-}
-
-String pageTitle(BuildContext context, WorkspacePage page) => switch (page) {
-  WorkspacePage.today => context.l('今日', 'Today'),
-  WorkspacePage.inbox => context.l('受信トレイ', 'Inbox'),
-  WorkspacePage.calendar => context.l('カレンダー', 'Calendar'),
-  WorkspacePage.tasks => context.l('タスク', 'Tasks'),
-  WorkspacePage.focus => context.l('集中', 'Focus'),
-  WorkspacePage.habits => context.l('習慣', 'Habits'),
-  WorkspacePage.deadlines => context.l('締切', 'Deadlines'),
-  WorkspacePage.notes => context.l('ノート', 'Notes'),
-  WorkspacePage.study => context.l('暗記', 'Study'),
-  WorkspacePage.statistics => context.l('統計', 'Statistics'),
-  WorkspacePage.projects => context.l('プロジェクト', 'Projects'),
-  WorkspacePage.settings => context.l('設定', 'Settings'),
-  WorkspacePage.more => context.l('その他', 'More'),
-};
-
-IconData _icon(WorkspacePage page) => switch (page) {
-  WorkspacePage.today => Icons.space_dashboard_outlined,
-  WorkspacePage.inbox => Icons.inbox_outlined,
-  WorkspacePage.calendar => Icons.calendar_today_outlined,
-  WorkspacePage.tasks => Icons.check_circle_outline_rounded,
-  WorkspacePage.focus => Icons.timer_outlined,
-  WorkspacePage.habits => Icons.repeat_rounded,
-  WorkspacePage.deadlines => Icons.flag_outlined,
-  WorkspacePage.notes => Icons.sticky_note_2_outlined,
-  WorkspacePage.study => Icons.style_outlined,
-  WorkspacePage.statistics => Icons.bar_chart_rounded,
-  WorkspacePage.projects => Icons.folder_outlined,
-  WorkspacePage.settings => Icons.settings_outlined,
-  WorkspacePage.more => Icons.more_horiz_rounded,
-};
-
-const _mobile = [
-  WorkspacePage.today,
-  WorkspacePage.calendar,
-  WorkspacePage.tasks,
-  WorkspacePage.focus,
-  WorkspacePage.more,
-];
-const _desktop = [
-  WorkspacePage.today,
-  WorkspacePage.inbox,
-  WorkspacePage.calendar,
-  WorkspacePage.tasks,
-  WorkspacePage.focus,
-  WorkspacePage.habits,
-  WorkspacePage.deadlines,
-  WorkspacePage.notes,
-  WorkspacePage.study,
-  WorkspacePage.statistics,
-];
-const _more = [
-  WorkspacePage.inbox,
-  WorkspacePage.habits,
-  WorkspacePage.deadlines,
-  WorkspacePage.notes,
-  WorkspacePage.study,
-  WorkspacePage.statistics,
-  WorkspacePage.projects,
-  WorkspacePage.settings,
-];
 
 class WorkspaceShell extends ConsumerStatefulWidget {
   const WorkspaceShell({super.key, required this.logout});
@@ -122,7 +46,11 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   }
 
   void _nativeQuickAdd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) unawaited(chooseTask(context, ref.read(workspaceProvider)));
+    if (!mounted) return;
+    final workspace = ref.read(workspaceProvider);
+    if (workspace.modules.enabled(ModuleId.planning)) {
+      unawaited(chooseTask(context, workspace));
+    }
   });
 
   @override
@@ -139,6 +67,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     String? deck,
   }) {
     final workspace = ref.read(workspaceProvider);
+    if (!pageEnabled(workspace.preferences, target)) return;
     if (target == WorkspacePage.notes) workspace.load([Kind.note]);
     if (target == WorkspacePage.focus) {
       workspace.load([Kind.timerPreset, Kind.ambientPreset]);
@@ -178,13 +107,15 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     }
   }
 
-  bool get _hasAdd => ![
-    WorkspacePage.focus,
-    WorkspacePage.study,
-    WorkspacePage.statistics,
-    WorkspacePage.settings,
-    WorkspacePage.more,
-  ].contains(page);
+  bool get _hasAdd =>
+      page != WorkspacePage.extensions &&
+      ![
+        WorkspacePage.focus,
+        WorkspacePage.study,
+        WorkspacePage.statistics,
+        WorkspacePage.settings,
+        WorkspacePage.more,
+      ].contains(page);
 
   Widget _addButton(BuildContext context, Workspace workspace) =>
       FilledButton.icon(
@@ -250,12 +181,16 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         query: query,
         openProject: (row) => go(WorkspacePage.tasks, project: row),
       ),
+      WorkspacePage.extensions => const SizedBox.shrink(),
       WorkspacePage.settings => SettingsBody(logout: widget.logout),
       WorkspacePage.more => Group(
         child: divided(context, [
-          for (final entry in _more)
+          for (final entry in orderedPages(
+            workspace.preferences,
+            defaultMorePages,
+          ))
             ListTile(
-              leading: Icon(_icon(entry)),
+              leading: Icon(pageIcon(entry)),
               title: Text(pageTitle(context, entry)),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => go(entry),
@@ -294,7 +229,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                         : MainAxisAlignment.start,
                     children: [
                       Icon(
-                        _icon(target),
+                        pageIcon(target),
                         size: 20,
                         color: active ? p.accent : p.muted,
                         semanticLabel: compact ? label : null,
@@ -383,12 +318,24 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                 child: ListView(
                   padding: const EdgeInsets.only(top: 8),
                   children: [
-                    for (final item in _desktop) link(item),
+                    for (final item in orderedPages(
+                      workspace.preferences,
+                      defaultDesktopPages,
+                    ))
+                      if (visibleInNavigation(workspace.preferences, item))
+                        link(item),
                     const SizedBox(height: 9),
                     const Divider(height: 10),
-                    if (compact)
+                    if (visibleInNavigation(
+                          workspace.preferences,
+                          WorkspacePage.projects,
+                        ) &&
+                        compact)
                       link(WorkspacePage.projects)
-                    else ...[
+                    else if (visibleInNavigation(
+                      workspace.preferences,
+                      WorkspacePage.projects,
+                    )) ...[
                       Row(
                         children: [
                           Expanded(
@@ -458,6 +405,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                 ),
               ),
               const Divider(height: 12),
+              link(WorkspacePage.more, bottom: true),
               link(WorkspacePage.settings, bottom: true),
               if (!compact)
                 Padding(
@@ -562,12 +510,25 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final date = page == WorkspacePage.today
         ? formattedDate(context, DateTime.now(), full: true)
         : null;
-    final mobileIndex = _mobile.contains(page) ? _mobile.indexOf(page) : 4;
+    final mobile = [
+      for (final entry in defaultPhonePages)
+        if (visibleInNavigation(workspace.preferences, entry)) entry,
+    ];
+    final mobileIndex = mobile.contains(page)
+        ? mobile.indexOf(page)
+        : mobile.length - 1;
+    if (!pageEnabled(workspace.preferences, page)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !pageEnabled(workspace.preferences, page))
+          go(WorkspacePage.today);
+      });
+    }
     final shortcuts = <ShortcutActivator, VoidCallback>{
       const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
           unawaited(_search()),
-      const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-          unawaited(chooseTask(context, workspace)),
+      if (workspace.modules.enabled(ModuleId.planning))
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            unawaited(chooseTask(context, workspace)),
       const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
         if (_hasLocalSearch) {
           setState(() => localSearch = true);
@@ -642,7 +603,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                     ),
                     child: Row(
                       children: [
-                        Icon(_icon(page), color: p.muted, size: 16),
+                        Icon(pageIcon(page), color: p.muted, size: 16),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -756,7 +717,11 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                             ),
                           _errorStatus(workspace),
                           _content(workspace, desktop, contextPane),
-                          if (!rail && _hasAdd) const SizedBox(height: 54),
+                          if (!rail &&
+                              _hasAdd &&
+                              (page != WorkspacePage.today ||
+                                  workspace.modules.enabled(ModuleId.planning)))
+                            const SizedBox(height: 54),
                         ],
                       ),
                     ),
@@ -774,7 +739,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && page != WorkspacePage.today) {
               go(
-                _mobile.contains(page)
+                mobile.contains(page)
                     ? WorkspacePage.today
                     : WorkspacePage.more,
               );
@@ -826,7 +791,12 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                     )
                   : content,
             ),
-            floatingActionButton: !rail && workspace.ready && _hasAdd
+            floatingActionButton:
+                !rail &&
+                    workspace.ready &&
+                    _hasAdd &&
+                    (page != WorkspacePage.today ||
+                        workspace.modules.enabled(ModuleId.planning))
                 ? FloatingActionButton(
                     elevation: 0,
                     focusElevation: 0,
@@ -846,17 +816,18 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (page != WorkspacePage.focus)
+                        if (page != WorkspacePage.focus &&
+                            workspace.modules.enabled(ModuleId.focus))
                           RunningBar(open: () => go(WorkspacePage.focus)),
                         NavigationBar(
                           selectedIndex: mobileIndex,
                           labelBehavior:
                               NavigationDestinationLabelBehavior.alwaysShow,
-                          onDestinationSelected: (index) => go(_mobile[index]),
+                          onDestinationSelected: (index) => go(mobile[index]),
                           destinations: [
-                            for (final entry in _mobile)
+                            for (final entry in mobile)
                               NavigationDestination(
-                                icon: Icon(_icon(entry)),
+                                icon: Icon(pageIcon(entry)),
                                 label: pageTitle(context, entry),
                               ),
                           ],
@@ -882,7 +853,8 @@ class _SearchState extends ConsumerState<_Search> {
   @override
   void initState() {
     super.initState();
-    ref.read(workspaceProvider).load([Kind.note]);
+    final workspace = ref.read(workspaceProvider);
+    if (workspace.modules.enabled(ModuleId.notes)) workspace.load([Kind.note]);
   }
 
   @override
@@ -898,15 +870,16 @@ class _SearchState extends ConsumerState<_Search> {
           Kind.deadline,
           Kind.project,
         ])
-          ...workspace
-              .rows(kind)
-              .where(
-                (row) =>
-                    '${row.title} ${row.string('details')} ${row.string('body')} ${row.strings('tags').join(' ')}'
-                        .toLowerCase()
-                        .contains(query),
-              )
-              .take(15),
+          if (workspace.modules.enabled(moduleForKind(kind)))
+            ...workspace
+                .rows(kind)
+                .where(
+                  (row) =>
+                      '${row.title} ${row.string('details')} ${row.string('body')} ${row.strings('tags').join(' ')}'
+                          .toLowerCase()
+                          .contains(query),
+                )
+                .take(15),
     ];
     return SafeArea(
       top: false,

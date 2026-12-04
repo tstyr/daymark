@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
+import '../../core/modules.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
@@ -16,15 +17,17 @@ import '../study/study_data.dart';
 import '../tasks/tasks.dart';
 
 const todaySections = [
+  'study',
+  'focus',
   'tasks',
   'habits',
   'schedule',
   'deadlines',
   'overdue',
-  'focus',
 ];
 
 String todaySectionName(BuildContext context, String key) => switch (key) {
+  'study' => context.l('今日の復習', 'Today’s study'),
   'tasks' => context.l('今日のタスク', 'Today’s tasks'),
   'habits' => context.l('今日の習慣', 'Today’s habits'),
   'schedule' => context.l('今日の予定', 'Today’s schedule'),
@@ -32,6 +35,23 @@ String todaySectionName(BuildContext context, String key) => switch (key) {
   'overdue' => context.l('期限切れタスク', 'Overdue tasks'),
   _ => context.l('集中タイマー', 'Focus timer'),
 };
+
+ModuleId todaySectionModule(String key) => switch (key) {
+  'study' => ModuleId.study,
+  'focus' => ModuleId.focus,
+  'habits' => ModuleId.habits,
+  _ => ModuleId.planning,
+};
+
+Iterable<String> orderedTodaySections(Record preferences) {
+  final configured = preferences.strings('todayOrder');
+  final legacy = !configured.contains('study');
+  return {
+    if (legacy) ...const ['study', 'focus'],
+    ...configured.where(todaySections.contains),
+    ...todaySections,
+  };
+}
 
 class TodayBody extends ConsumerWidget {
   const TodayBody({
@@ -90,10 +110,9 @@ class TodayBody extends ConsumerWidget {
             .toList()
           ..sort((a, b) => a.string('due').compareTo(b.string('due')));
     final schedule = eventsFor(workspace.rows(Kind.event), now);
-    final sections = <dynamic>{
-      ...preferences.strings('todayOrder').where(todaySections.contains),
-      ...todaySections,
-    };
+    final sections = orderedTodaySections(
+      preferences,
+    ).where((key) => workspace.modules.enabled(todaySectionModule(key)));
     final hidden = preferences.strings('todayHidden');
     final hideEmpty = preferences.flag('hideEmptyToday');
     final doneCount = today.where((task) => task.flag('done')).length;
@@ -150,13 +169,6 @@ class TodayBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (workspace.rows(Kind.studyDeck).isNotEmpty)
-          StudyOverview(StudyLibrary(workspace), open: studyPage, focus: focus),
-        if (!hidden.contains('focus'))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 22),
-            child: _FocusBanner(focusPage),
-          ),
         if (today.isNotEmpty || habits.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 16, left: 3),
@@ -164,7 +176,9 @@ class TodayBody extends ConsumerWidget {
               spacing: 18,
               runSpacing: 6,
               children: [
-                if (today.isNotEmpty && !hidden.contains('tasks'))
+                if (workspace.modules.enabled(ModuleId.planning) &&
+                    today.isNotEmpty &&
+                    !hidden.contains('tasks'))
                   _ProgressText(
                     Icons.check_circle_outline,
                     context.l(
@@ -172,7 +186,9 @@ class TodayBody extends ConsumerWidget {
                       'Tasks $doneCount / ${today.length}',
                     ),
                   ),
-                if (habits.isNotEmpty && !hidden.contains('habits'))
+                if (workspace.modules.enabled(ModuleId.habits) &&
+                    habits.isNotEmpty &&
+                    !hidden.contains('habits'))
                   _ProgressText(
                     Icons.repeat_rounded,
                     context.l(
@@ -185,6 +201,18 @@ class TodayBody extends ConsumerWidget {
           ),
         for (final key in sections)
           switch (key) {
+            'study'
+                when !hidden.contains(key) &&
+                    workspace.rows(Kind.studyDeck).isNotEmpty =>
+              StudyOverview(
+                StudyLibrary(workspace),
+                open: studyPage,
+                focus: focus,
+              ),
+            'focus' when !hidden.contains(key) => Padding(
+              padding: const EdgeInsets.only(bottom: 22),
+              child: _FocusBanner(focusPage),
+            ),
             'tasks' => section(
               key,
               [for (final task in today.take(7)) TaskRow(task, compact: true)],
@@ -378,15 +406,15 @@ class ScheduleContext extends ConsumerWidget {
               eventDate(event, 'start')?.isAfter(now) == true,
         )
         .firstOrNull;
-    final showSchedule = !workspace.preferences
-        .strings('todayHidden')
-        .contains('schedule');
+    final showSchedule =
+        workspace.modules.enabled(ModuleId.planning) &&
+        !workspace.preferences.strings('todayHidden').contains('schedule');
     return ColoredBox(
       color: p.sidebar,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(17, 20, 17, 20),
         children: [
-          if (task != null) ...[
+          if (workspace.modules.enabled(ModuleId.planning) && task != null) ...[
             SectionLabel(context.l('選択中のタスク', 'Selected task')),
             Group(
               padding: const EdgeInsets.all(13),
@@ -475,56 +503,58 @@ class ScheduleContext extends ConsumerWidget {
             ),
             const SizedBox(height: 22),
           ],
-          SectionLabel(
-            context.l('集中', 'Focus'),
-            action: IconButton(
-              tooltip: context.l('集中画面を開く', 'Open focus'),
-              onPressed: focusPage,
-              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+          if (workspace.modules.enabled(ModuleId.focus)) ...[
+            SectionLabel(
+              context.l('集中', 'Focus'),
+              action: IconButton(
+                tooltip: context.l('集中画面を開く', 'Open focus'),
+                onPressed: focusPage,
+                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              ),
             ),
-          ),
-          Group(
-            padding: const EdgeInsets.fromLTRB(13, 15, 13, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.timer_outlined, size: 17, color: p.accent),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        focus.active
-                            ? phaseName(context, focus.timer!.phase)
-                            : context.l('ポモドーロ', 'Pomodoro'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: p.muted,
-                          fontWeight: FontWeight.w600,
+            Group(
+              padding: const EdgeInsets.fromLTRB(13, 15, 13, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.timer_outlined, size: 17, color: p.accent),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          focus.active
+                              ? phaseName(context, focus.timer!.phase)
+                              : context.l('ポモドーロ', 'Pomodoro'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: p.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                TimeDisplay(
-                  focus,
-                  fallback: workspace.preferences.number('work', 25) * 60,
-                  size: 30,
-                ),
-                if (focus.active)
-                  TimerControls(focus, compact: true)
-                else
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: focusPage,
-                      child: Text(context.l('タイマーを開く', 'Open timer')),
-                    ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: 7),
+                  TimeDisplay(
+                    focus,
+                    fallback: workspace.preferences.number('work', 25) * 60,
+                    size: 30,
+                  ),
+                  if (focus.active)
+                    TimerControls(focus, compact: true)
+                  else
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: focusPage,
+                        child: Text(context.l('タイマーを開く', 'Open timer')),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config.dart';
+import '../../core/modules.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import 'ambient.dart';
@@ -69,6 +70,7 @@ class FocusController extends ChangeNotifier {
   bool conflict = false;
   bool _disposed = false;
   bool _reading = false;
+  bool _hydrated = false;
   int? _lastAdvance;
   Map<String, dynamic>? _unconfirmed;
 
@@ -78,12 +80,12 @@ class FocusController extends ChangeNotifier {
 
   Future<void> start([Workspace? workspace]) async {
     _audioWorkspace = workspace;
-    workspace?.addListener(_updateAudio);
-    _ticker = Timer.periodic(
-      const Duration(milliseconds: 220),
-      (_) => _project(),
-    );
-    if (client == null) return;
+    workspace?.addListener(_observeModule);
+    if (client == null) {
+      _hydrated = true;
+      _observeModule();
+      return;
+    }
     try {
       final raw = await _storage.read(key: _key);
       if (_disposed) return;
@@ -99,6 +101,32 @@ class FocusController extends ChangeNotifier {
       // The authoritative state is read below.
     }
     if (_disposed) return;
+    _hydrated = true;
+    _observeModule();
+  }
+
+  bool get _enabled => _audioWorkspace?.modules.enabled(ModuleId.focus) ?? true;
+
+  void _observeModule() {
+    if (_disposed) return;
+    _updateAudio();
+    if (!_hydrated || _audioWorkspace?.ready == false) return;
+    if (!_enabled) {
+      _ticker?.cancel();
+      _ticker = null;
+      _poll?.cancel();
+      _poll = null;
+      final channel = _channel;
+      _channel = null;
+      if (channel != null) unawaited(client!.removeChannel(channel));
+      return;
+    }
+    if (_ticker != null) return;
+    _ticker = Timer.periodic(
+      const Duration(milliseconds: 220),
+      (_) => _project(),
+    );
+    if (client == null) return;
     if (AppConfig.realtimeEnabled) {
       _channel = client!.channel('timer:$owner')
         ..onPostgresChanges(
@@ -133,12 +161,12 @@ class FocusController extends ChangeNotifier {
       unawaited(refresh());
       if (!AppConfig.realtimeEnabled) unawaited(history());
     });
-    await refresh();
-    await history();
+    unawaited(refresh());
+    unawaited(history());
   }
 
   Future<void> history() async {
-    if (client == null || _disposed) return;
+    if (client == null || _disposed || !_enabled) return;
     try {
       final count = <Map<String, dynamic>>[];
       const page = 300;
@@ -157,7 +185,7 @@ class FocusController extends ChangeNotifier {
             .order('interval_no')
             .range(offset, offset + page - 1)
             .timeout(const Duration(seconds: 10));
-        if (_disposed) return;
+        if (_disposed || !_enabled) return;
         count.addAll(fetched);
         if (fetched.length < page) break;
       }
@@ -171,7 +199,7 @@ class FocusController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (_disposed || client == null || busy || _reading) return;
+    if (_disposed || !_enabled || client == null || busy || _reading) return;
     if (_unconfirmed != null) {
       await _send(_unconfirmed!);
       return;
@@ -199,7 +227,7 @@ class FocusController extends ChangeNotifier {
     String action, [
     Map<String, dynamic> options = const {},
   ]) async {
-    if (busy || _disposed) return;
+    if (busy || _disposed || !_enabled) return;
     if (client == null) {
       _demoCommand(action, options);
       _project();
@@ -404,8 +432,8 @@ class FocusController extends ChangeNotifier {
     if (workspace == null || _disposed) return;
     ambient.apply(
       workspace.preferences,
-      timer?.running == true && timer?.phase == 'work',
-      active && timer?.phase != 'work',
+      _enabled && timer?.running == true && timer?.phase == 'work',
+      _enabled && active && timer?.phase != 'work',
     );
   }
 
@@ -420,7 +448,7 @@ class FocusController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _audioWorkspace?.removeListener(_updateAudio);
+    _audioWorkspace?.removeListener(_observeModule);
     ambient.close();
     _ticker?.cancel();
     _poll?.cancel();
