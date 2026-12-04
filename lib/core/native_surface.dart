@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,7 @@ class NativeSurface {
   static const channel = MethodChannel('dev.daymark.app/platform');
   static final quickAdd = ValueNotifier<int>(0);
   static final openFocus = ValueNotifier<int>(0);
+  static final studyImport = ValueNotifier<String?>(null);
   bool _closed = false;
   bool _ja = false, _dark = false;
   String? _device;
@@ -43,6 +45,7 @@ class NativeSurface {
       if (call.method == 'action' && call.arguments is String) {
         await _action(call.arguments as String);
       }
+      if (call.method == 'studyImportReady') await _takeStudyImport();
     });
     workspace.addListener(update);
     focus.addListener(update);
@@ -64,8 +67,25 @@ class NativeSurface {
     try {
       final pending = await channel.invokeMethod<String>('consumeAction');
       if (pending != null) await _action(pending);
+      await _takeStudyImport();
     } on MissingPluginException {
       // The widget-test runner has no platform channel.
+    }
+  }
+
+  Future<void> _takeStudyImport() async {
+    if (!Platform.isAndroid ||
+        _closed ||
+        workspace.demo ||
+        !workspace.modules.enabled(ModuleId.study)) {
+      return;
+    }
+    try {
+      final data = await channel.invokeMethod<Uint8List>('consumeStudyImport');
+      if (_closed || data == null || data.length > 1572864) return;
+      studyImport.value = utf8.decode(data);
+    } on FormatException {
+      // Ignore data that is not UTF-8.
     }
   }
 

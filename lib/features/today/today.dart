@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
 import '../../core/modules.dart';
+import '../../core/plugin_manifest.dart';
+import '../../core/plugins.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
@@ -24,7 +26,21 @@ const todaySections = [
   'schedule',
   'deadlines',
   'overdue',
+  'quickAdd',
 ];
+
+const sizableTodaySections = {
+  'tasks',
+  'habits',
+  'schedule',
+  'deadlines',
+  'overdue',
+};
+
+Set<String> hiddenTodaySections(Record preferences) => {
+  if (!preferences.data.containsKey('todayQuickAddConfigured')) 'quickAdd',
+  ...preferences.strings('todayHidden'),
+};
 
 String todaySectionName(BuildContext context, String key) => switch (key) {
   'study' => context.l('今日の復習', 'Today’s study'),
@@ -33,6 +49,7 @@ String todaySectionName(BuildContext context, String key) => switch (key) {
   'schedule' => context.l('今日の予定', 'Today’s schedule'),
   'deadlines' => context.l('直近の締切', 'Upcoming deadlines'),
   'overdue' => context.l('期限切れタスク', 'Overdue tasks'),
+  'quickAdd' => context.l('クイック追加', 'Quick add'),
   _ => context.l('集中タイマー', 'Focus timer'),
 };
 
@@ -113,7 +130,12 @@ class TodayBody extends ConsumerWidget {
     final sections = orderedTodaySections(
       preferences,
     ).where((key) => workspace.modules.enabled(todaySectionModule(key)));
-    final hidden = preferences.strings('todayHidden');
+    final hidden = hiddenTodaySections(preferences);
+    int rowsFor(String key, int count) =>
+        preferences.strings('todayCompact').contains(key) ? 2 : count;
+    final pluginWidgets = PluginCatalog(
+      preferences,
+    ).contributions(PluginCapability.homeWidget);
     final hideEmpty = preferences.flag('hideEmptyToday');
     final doneCount = today.where((task) => task.flag('done')).length;
     final habitCount = habits
@@ -215,13 +237,19 @@ class TodayBody extends ConsumerWidget {
             ),
             'tasks' => section(
               key,
-              [for (final task in today.take(7)) TaskRow(task, compact: true)],
+              [
+                for (final task in today.take(rowsFor(key, 7)))
+                  TaskRow(task, compact: true),
+              ],
               tasksPage,
               count: today.length,
             ),
             'habits' => section(
               key,
-              [for (final habit in habits.take(5)) HabitRow(habit)],
+              [
+                for (final habit in habits.take(rowsFor(key, 5)))
+                  HabitRow(habit),
+              ],
               habitsPage,
               count: habits.length,
               icon: Icons.repeat_rounded,
@@ -229,7 +257,7 @@ class TodayBody extends ConsumerWidget {
             'schedule' when !contextPane => section(
               key,
               [
-                for (final event in schedule.take(6))
+                for (final event in schedule.take(rowsFor(key, 6)))
                   EventRow(
                     event,
                     onOpen: () => editEvent(context, workspace, event: event),
@@ -240,21 +268,42 @@ class TodayBody extends ConsumerWidget {
             ),
             'deadlines' => section(
               key,
-              [for (final deadline in deadlines.take(3)) DeadlineRow(deadline)],
+              [
+                for (final deadline in deadlines.take(rowsFor(key, 3)))
+                  DeadlineRow(deadline),
+              ],
               deadlinePage,
               icon: Icons.flag_outlined,
             ),
             'overdue' => section(
               key,
               [
-                for (final task in overdue.take(4))
+                for (final task in overdue.take(rowsFor(key, 4)))
                   TaskRow(task, compact: true),
               ],
               tasksPage,
               count: overdue.length,
             ),
+            'quickAdd' when !hidden.contains(key) => Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.add),
+                onPressed: () => chooseTask(context, workspace),
+                label: Text(context.l('タスクを追加', 'New task')),
+              ),
+            ),
             _ => const SizedBox.shrink(),
           },
+        if (workspace.modules.enabled(ModuleId.planning))
+          for (final (_, contribution) in pluginWidgets)
+            ListTile(
+              leading: const Icon(Icons.checklist),
+              title: Text(contribution.title),
+              trailing: Text(
+                '${tasks.where((task) => !task.flag('done')).length}',
+              ),
+              onTap: tasksPage,
+            ),
       ],
     );
   }

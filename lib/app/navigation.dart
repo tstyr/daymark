@@ -121,6 +121,7 @@ const defaultMorePages = [
   WorkspacePage.study,
   WorkspacePage.statistics,
   WorkspacePage.projects,
+  WorkspacePage.extensions,
   WorkspacePage.settings,
 ];
 

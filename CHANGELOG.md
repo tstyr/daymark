@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-alpha.1 — release candidate
+
+- Added feature controls, ordered navigation and more options for Today.
+- Added Android bottom-bar pins, responsive layouts, AMOLED and device colors, a focus shortcut and tile, and incoming study files.
+- Added installable, revisioned Web builds and restored queued changes and sync conflicts after an offline restart.
+- Added timed and alternating study sessions, local card attachments, multi-file imports, review-preserving updates, and previews for combined plan imports.
+- Added declarative plugins with explicit grants, safe mode, version validation and developer examples.
+
 ## 0.2.1-alpha.1
 
 - Added separate official and demo release candidate builds for Web, Windows and Android.

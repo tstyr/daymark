@@ -38,9 +38,14 @@ class Palette extends ThemeExtension<Palette> {
     String accentName, {
     bool pureBlack = false,
     Color? systemAccent,
+    Color? extensionAccent,
   }) {
     final accent =
-        (accentName == 'device' ? systemAccent : null) ??
+        (accentName == 'device'
+            ? systemAccent
+            : accentName == 'plugin'
+            ? extensionAccent
+            : null) ??
         switch ((dark, accentName)) {
           (false, 'indigo') => const Color(0xff5557b6),
           (true, 'indigo') => const Color(0xffb2b4ff),
@@ -106,13 +111,26 @@ ThemeData daymarkTheme(
   bool pureBlack = false,
   bool android = false,
   Color? systemAccent,
+  String? extensionAccent,
 }) {
   final dark = brightness == Brightness.dark;
+  final custom = extensionAccent == null
+      ? null
+      : Color(int.parse('ff${extensionAccent.substring(1)}', radix: 16));
+  final hsl = custom == null ? null : HSLColor.fromColor(custom);
+  final adjusted = hsl == null
+      ? null
+      : hsl
+            .withLightness(
+              hsl.lightness.clamp(dark ? .62 : .23, dark ? .82 : .37),
+            )
+            .toColor();
   final p = Palette.mode(
     dark,
     accent,
     pureBlack: dark && pureBlack,
     systemAccent: systemAccent,
+    extensionAccent: adjusted,
   );
   final scheme =
       ColorScheme.fromSeed(

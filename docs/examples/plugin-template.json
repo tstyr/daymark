@@ -1,0 +1,17 @@
+{
+  "id": "example.my-extension",
+  "name": "My extension",
+  "description": "Describe the feature made available by this manifest.",
+  "author": "Example contributor",
+  "version": "1.0.0",
+  "api": 1,
+  "minDaymark": "0.3.0",
+  "maxDaymark": "0.4.0",
+  "platforms": ["android", "windows", "web"],
+  "permissions": ["taskTemplate"],
+  "dependencies": {},
+  "license": "MIT",
+  "contributions": [
+    {"type": "taskTemplate", "title": "Plan today", "value": "Review today's tasks"}
+  ]
+}

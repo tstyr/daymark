@@ -8,16 +8,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config.dart';
 import '../core/native_surface.dart';
+import '../core/plugins.dart';
 import '../core/modules.dart';
 import '../core/record.dart';
 import '../core/workspace.dart';
 import '../design_system/components.dart';
 import '../features/calendar/calendar.dart';
+import '../features/extensions/extensions.dart';
+import '../features/focus/focus.dart';
 import '../features/focus/focus_view.dart';
 import '../features/notes/notes.dart';
 import '../features/planning/planning.dart';
 import '../features/settings/settings.dart';
 import '../features/statistics/statistics.dart';
+import '../features/study/import_view.dart';
 import '../features/study/study.dart';
 import '../features/tasks/tasks.dart';
 import '../features/today/today.dart';
@@ -35,6 +39,8 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   WorkspacePage page = WorkspacePage.today;
   final _history = <(WorkspacePage, String?, String?)>[];
   final _scrollPositions = PageStorageBucket();
+  final _pluginEvents = PluginFocusEvents();
+  late final FocusController _focus;
   bool _openedDeepLink = false;
   String? projectId, selectedTask;
   String? studyDeck;
@@ -47,6 +53,42 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     super.initState();
     NativeSurface.quickAdd.addListener(_nativeQuickAdd);
     NativeSurface.openFocus.addListener(_nativeOpenFocus);
+    NativeSurface.studyImport.addListener(_nativeStudyImport);
+    _focus = ref.read(focusProvider);
+    _focus.started.addListener(_focusPluginEvent);
+  }
+
+  void _nativeStudyImport() {
+    final text = NativeSurface.studyImport.value;
+    if (text == null) return;
+    NativeSurface.studyImport.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final workspace = ref.read(workspaceProvider);
+      if (workspace.demo || !workspace.modules.enabled(ModuleId.study)) return;
+      final result = await Navigator.of(context).push<(Record, bool)>(
+        MaterialPageRoute(
+          builder: (_) => StudyImportView(workspace, initialSource: text),
+        ),
+      );
+      if (mounted && result != null)
+        go(WorkspacePage.study, deck: result.$1.id);
+    });
+  }
+
+  void _focusPluginEvent() {
+    if (!mounted || _focus.started.value == null) return;
+    final workspace = ref.read(workspaceProvider);
+    final messages = _pluginEvents.start(
+      _focus.started.value!,
+      PluginCatalog(workspace.preferences),
+      DateTime.now(),
+    );
+    if (messages.isNotEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(messages.single)));
+    }
   }
 
   void _nativeOpenFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -65,6 +107,8 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   void dispose() {
     NativeSurface.quickAdd.removeListener(_nativeQuickAdd);
     NativeSurface.openFocus.removeListener(_nativeOpenFocus);
+    NativeSurface.studyImport.removeListener(_nativeStudyImport);
+    _focus.started.removeListener(_focusPluginEvent);
     find.dispose();
     super.dispose();
   }
@@ -222,7 +266,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         query: query,
         openProject: (row) => go(WorkspacePage.tasks, project: row),
       ),
-      WorkspacePage.extensions => const SizedBox.shrink(),
+      WorkspacePage.extensions => const ExtensionsBody(),
       WorkspacePage.settings => SettingsBody(logout: widget.logout),
       WorkspacePage.more => Group(
         child: divided(context, [
@@ -494,8 +538,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
 
   Widget _errorStatus(Workspace workspace) {
     final status = workspace.syncStatus;
-    if (status == WorkspaceSync.clean || workspace.demo)
+    if (status == WorkspaceSync.clean || workspace.demo) {
       return const SizedBox.shrink();
+    }
     final label = switch (status) {
       WorkspaceSync.storageError => context.l(
         '端末に変更を保存できません',
@@ -588,8 +633,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         : mobile.length - 1;
     if (!pageEnabled(workspace.preferences, page)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !pageEnabled(workspace.preferences, page))
+        if (mounted && !pageEnabled(workspace.preferences, page)) {
           go(WorkspacePage.today);
+        }
       });
     }
     final shortcuts = <ShortcutActivator, VoidCallback>{

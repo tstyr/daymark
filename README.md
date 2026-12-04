@@ -8,6 +8,8 @@ Daymark brings tasks, a calendar, notes, focus timers and spaced-repetition stud
 
 The demo uses sample data and needs neither a Google account nor a backend. The [hosted workspace for registered testers](https://daymark.hakaa.dev/) runs the same Alpha version. Calendar and Tasks sync are paused on the hosted service.
 
+The Modular Workspace development branch includes configurable features, installable Web builds, expanded study imports and a declarative extension API. See [Android](docs/android.md), [offline use](docs/offline.md), and [extension development](docs/plugin-development.md) for the candidate's behavior.
+
 ## What you can do
 
 - Plan work with tasks, projects, events, habits and deadlines.

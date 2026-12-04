@@ -1,7 +1,7 @@
 name: daymark
 description: A self-hostable planner and focus workspace for Windows, Android and web.
 publish_to: none
-version: 0.2.1-alpha.1+14
+version: 0.3.0-alpha.1+15
 environment:
   sdk: '>=3.12.0 <4.0.0'
 dependencies:

@@ -6,18 +6,23 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pendingAction: String? = null
+    private var pendingImport: Uri? = null
+    private var readingImport = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingAction = surfaceAction(intent)
+        pendingImport = studyUri(intent)
         super.onCreate(savedInstanceState)
         getSystemService(ShortcutManager::class.java)?.let { manager ->
             if (!manager.isRateLimitingActive) {
@@ -34,6 +39,11 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        studyUri(intent)?.let {
+            pendingImport = it
+            channel?.invokeMethod("studyImportReady", null)
+            return
+        }
         val action = surfaceAction(intent) ?: return
         pendingAction = action
         channel?.invokeMethod("action", action, object : MethodChannel.Result {
@@ -61,12 +71,43 @@ class MainActivity : FlutterActivity() {
                 }
                 "clearSurface" -> {
                     pendingAction = null
+                    pendingImport = null
                     DaymarkSurface.clear(this)
                     result.success(null)
                 }
                 "consumeAction" -> {
                     result.success(pendingAction)
                     pendingAction = null
+                }
+                "consumeStudyImport" -> {
+                    val uri = pendingImport.takeUnless { readingImport }
+                    if (uri != null) pendingImport = null
+                    if (uri == null) result.success(null)
+                    else {
+                        readingImport = true
+                        Thread {
+                        val bytes = try {
+                            contentResolver.openInputStream(uri)?.use { stream ->
+                                val output = ByteArrayOutputStream()
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = stream.read(buffer)
+                                    if (count < 0) break
+                                    if (output.size() + count > 1572864) throw IllegalArgumentException("File too large")
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                            runOnUiThread {
+                                readingImport = false
+                                result.success(bytes)
+                                if (pendingImport != null) channel?.invokeMethod("studyImportReady", null)
+                            }
+                        }.start()
+                    }
                 }
                 "requestNotifications" -> {
                     if (Build.VERSION.SDK_INT >= 33 &&
@@ -83,6 +124,18 @@ class MainActivity : FlutterActivity() {
     private fun surfaceAction(intent: Intent): String? = when (intent.action) {
         OPEN_FOCUS -> "openFocus"
         else -> DaymarkSurface.verifiedAction(this, intent)
+    }
+
+    private fun studyUri(intent: Intent): Uri? {
+        if (intent.action != Intent.ACTION_SEND ||
+            intent.type !in setOf("application/json", "text/csv", "text/tab-separated-values")) return null
+        val uri = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+        return uri?.takeIf { it.scheme == "content" }
     }
 
     companion object {

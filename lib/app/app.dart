@@ -14,6 +14,7 @@ import '../core/browser_auth.dart'
     if (dart.library.js_interop) '../core/browser_auth_web.dart';
 import '../core/config.dart';
 import '../core/native_surface.dart';
+import '../core/plugins.dart';
 import '../core/record.dart';
 import '../core/workspace.dart';
 import '../design_system/components.dart';
@@ -169,6 +170,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
       data?['accent'],
       data?['language'],
       data?['textScale'],
+      _workspace == null ? null : PluginCatalog(_workspace!.preferences).theme,
     );
     if (next != _appearance && mounted) {
       _appearance = next;
@@ -176,7 +178,13 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
     }
   }
 
-  (Object?, Object?, Object?, Object?) _appearance = (null, null, null, null);
+  (Object?, Object?, Object?, Object?, Object?) _appearance = (
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
 
   void _close() {
     final previousWorkspace = _workspace;
@@ -186,7 +194,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
     _focus = null;
     unawaited(_surface?.close());
     _surface = null;
-    _appearance = (null, null, null, null);
+    _appearance = (null, null, null, null, null);
     if (previousWorkspace != null || previousFocus != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         previousWorkspace?.dispose();
@@ -259,6 +267,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final prefs = _workspace?.preferences;
+    final pluginColor = prefs == null ? null : PluginCatalog(prefs).theme;
     final theme = switch (prefs?.string('theme')) {
       'light' => ThemeMode.light,
       'dark' || 'amoled' => ThemeMode.dark,
@@ -285,6 +294,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
         Brightness.light,
         prefs?.string('accent') ?? '',
         android: !kIsWeb && Platform.isAndroid,
+        extensionAccent: pluginColor,
         systemAccent: _deviceColors['light'] == null
             ? null
             : Color(_deviceColors['light']!),
@@ -294,6 +304,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
         prefs?.string('accent') ?? '',
         pureBlack: prefs?.string('theme') == 'amoled',
         android: !kIsWeb && Platform.isAndroid,
+        extensionAccent: pluginColor,
         systemAccent: _deviceColors['dark'] == null
             ? null
             : Color(_deviceColors['dark']!),

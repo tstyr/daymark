@@ -11,10 +11,12 @@ import '../../app/theme.dart';
 import '../../core/config.dart';
 import '../../core/modules.dart';
 import '../../core/native_surface.dart';
+import '../../core/plugins.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import '../focus/focus.dart';
+import '../study/local_media.dart';
 import '../focus/focus_view.dart';
 import '../today/today.dart';
 import 'google_record.dart';
@@ -122,6 +124,8 @@ class SettingsBody extends ConsumerWidget {
             'gray': context.l('グレー', 'Gray'),
             if (!kIsWeb && Platform.isAndroid)
               'device': context.l('端末の配色', 'Device colors'),
+            if (PluginCatalog(prefs).theme != null)
+              'plugin': context.l('拡張機能の配色', 'Extension colors'),
           }),
           choice(context.l('言語', 'Language'), 'language', 'system', {
             'system': context.l('システム連動', 'System'),
@@ -298,6 +302,7 @@ class SettingsBody extends ConsumerWidget {
                     await Future.wait([
                       workspace.clearCache(force: true),
                       focus.clearAccountCache(),
+                      StudyMediaStore.of(workspace).clear(),
                     ]);
                   } finally {
                     await logout();
@@ -390,7 +395,8 @@ class _TodayPreferences extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(workspaceProvider).preferences;
     final keys = orderedTodaySections(prefs).toList();
-    final hidden = prefs.strings('todayHidden').toSet();
+    final hidden = hiddenTodaySections(prefs);
+    final compact = prefs.strings('todayCompact').toSet();
     return SizedBox(
       height: 470,
       child: Padding(
@@ -431,17 +437,41 @@ class _TodayPreferences extends ConsumerWidget {
                           workspace.save(
                             workspace.preferences.change({
                               'todayHidden': hidden.toList(),
+                              'todayQuickAddConfigured': true,
                             }),
                           ),
                         );
                       },
                     ),
-                    trailing: ReorderableDragStartListener(
-                      index: index,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Icon(Icons.drag_handle_rounded),
-                      ),
+                    trailing: Wrap(
+                      children: [
+                        if (sizableTodaySections.contains(key))
+                          IconButton(
+                            tooltip: compact.contains(key)
+                                ? context.l('標準の高さ', 'Standard height')
+                                : context.l('高さを縮める', 'Reduce height'),
+                            icon: Icon(
+                              compact.contains(key)
+                                  ? Icons.unfold_more
+                                  : Icons.unfold_less,
+                            ),
+                            onPressed: () {
+                              if (!compact.add(key)) compact.remove(key);
+                              workspace.save(
+                                workspace.preferences.change({
+                                  'todayCompact': compact.toList(),
+                                }),
+                              );
+                            },
+                          ),
+                        ReorderableDragStartListener(
+                          index: index,
+                          child: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Icon(Icons.drag_handle_rounded),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 },

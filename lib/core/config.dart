@@ -5,7 +5,7 @@ import 'platform_connection.dart'
     if (dart.library.js_interop) 'platform_connection_web.dart';
 
 abstract final class AppConfig {
-  static const version = '0.2.1-alpha.1';
+  static const version = '0.3.0-alpha.1';
   static const official =
       String.fromEnvironment('DAYMARK_DISTRIBUTION') == 'official';
   static const repositoryUrl = 'https://github.com/tstyr/daymark';

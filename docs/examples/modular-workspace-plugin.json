@@ -1,0 +1,21 @@
+{
+  "id": "daymark.study-workspace",
+  "name": "Study workspace",
+  "description": "A quiet accent and shortcuts for a study routine.",
+  "author": "Daymark contributors",
+  "version": "1.0.0",
+  "api": 1,
+  "minDaymark": "0.3.0",
+  "maxDaymark": "0.4.0",
+  "platforms": ["android", "windows", "web"],
+  "permissions": ["theme", "homeWidget", "taskTemplate", "studyPreset", "focusNotification"],
+  "dependencies": {},
+  "license": "MIT",
+  "contributions": [
+    {"type": "theme", "title": "Teal", "value": "#147D72"},
+    {"type": "homeWidget", "title": "Open tasks", "value": "openTaskCount"},
+    {"type": "taskTemplate", "title": "Next study session", "value": "Review the previous lesson for 15 minutes"},
+    {"type": "studyPreset", "title": "Vocabulary from a text", "value": "Keep the original terms and their translations. Add one definition per card."},
+    {"type": "focusNotification", "title": "Focus notice", "value": "Your focus timer has started."}
+  ]
+}

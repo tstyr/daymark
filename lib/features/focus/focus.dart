@@ -55,6 +55,7 @@ class FocusController extends ChangeNotifier {
   final SupabaseClient? client;
   final String owner;
   final tick = ValueNotifier<int>(0);
+  final started = ValueNotifier<String?>(null);
   final ambient = AmbientMix();
   Workspace? _audioWorkspace;
   final _storage = const FlutterSecureStorage();
@@ -238,6 +239,9 @@ class FocusController extends ChangeNotifier {
     if (busy || _disposed || !_enabled) return;
     if (client == null) {
       _demoCommand(action, options);
+      if (action == 'start' && timer?.running == true) {
+        started.value = timer?.json['session_id'] as String?;
+      }
       _project();
       _notify();
       return;
@@ -270,6 +274,11 @@ class FocusController extends ChangeNotifier {
       if (_disposed) return;
       _unconfirmed = null;
       _accept(reply);
+      if (request['p_command'] == 'start' &&
+          reply['status'] != 'conflict' &&
+          timer?.running == true) {
+        started.value = timer?.json['session_id'] as String?;
+      }
       failed = false;
       conflict =
           reply['status'] == 'conflict' && request['p_command'] != 'advance';
@@ -473,6 +482,7 @@ class FocusController extends ChangeNotifier {
     _ticker?.cancel();
     _poll?.cancel();
     tick.dispose();
+    started.dispose();
     if (_channel != null) unawaited(client!.removeChannel(_channel!));
     super.dispose();
   }

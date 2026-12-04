@@ -45,19 +45,18 @@ class ModuleSettings extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             for (final module in ModuleId.values)
-              if (module != ModuleId.extensions)
-                SwitchListTile(
-                  title: Text(moduleName(context, module)),
-                  subtitle: module.required
-                      ? Text(context.l('必須機能', 'Required'))
-                      : null,
-                  value: workspace.modules.enabled(module),
-                  onChanged: module.required
-                      ? null
-                      : (value) => workspace.save(
-                          workspace.modules.setEnabled(module, value),
-                        ),
-                ),
+              SwitchListTile(
+                title: Text(moduleName(context, module)),
+                subtitle: module.required
+                    ? Text(context.l('必須機能', 'Required'))
+                    : null,
+                value: workspace.modules.enabled(module),
+                onChanged: module.required
+                    ? null
+                    : (value) => workspace.save(
+                        workspace.modules.setEnabled(module, value),
+                      ),
+              ),
             const Divider(),
             Text(
               context.l('ナビゲーション', 'Navigation'),
@@ -83,8 +82,9 @@ class ModuleSettings extends ConsumerWidget {
                             pinned.contains(page.name) || pinned.length < 3
                             ? () {
                                 final next = {...pinned};
-                                if (!next.add(page.name))
+                                if (!next.add(page.name)) {
                                   next.remove(page.name);
+                                }
                                 workspace.save(
                                   workspace.preferences.change({
                                     'phoneNavigation': next.toList(),
