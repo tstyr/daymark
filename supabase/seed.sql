@@ -1,0 +1,1 @@
+-- The isolated Flutter demo provides synthetic data.

@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_today">Daymark · 今日のタスク</string>
+    <string name="widget_focus">Daymark · 集中タイマー</string>
+    <string name="widget_habit">Daymark · 習慣</string>
+    <string name="widget_deadline">Daymark · 締切</string>
+    <string name="widget_calendar">Daymark · カレンダー</string>
+</resources>

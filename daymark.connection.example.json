@@ -1,0 +1,4 @@
+{
+  "supabaseUrl": "https://your-project.example.invalid",
+  "publishableKey": "your_publishable_key"
+}

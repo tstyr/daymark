@@ -1,0 +1,23 @@
+[Unit]
+Description=Daymark Supabase Auth
+After=postgresql@17-daymark.service
+Requires=postgresql@17-daymark.service
+
+[Service]
+Type=simple
+User=daymark-auth
+WorkingDirectory=/opt/daymark-db/auth-v2.199.0
+EnvironmentFile=/etc/daymark/auth.env
+EnvironmentFile=-/etc/daymark/auth-google.env
+ExecStart=/opt/daymark-db/auth-v2.199.0/auth serve
+Restart=on-failure
+RestartSec=4s
+MemoryHigh=64M
+MemoryMax=128M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daymark Classroom</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 16px; width: 330px; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    label { display: block; margin-bottom: 4px; }
+    input { box-sizing: border-box; width: 100%; padding: 6px 8px; }
+    button { padding: 6px 9px; margin-top: 8px; }
+    #status { min-height: 38px; }
+    footer { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Daymark Classroom</h1>
+  <form id="pair">
+    <label for="code">Daymark の接続コード</label>
+    <input id="code" name="code" type="password" autocomplete="off" required maxlength="43">
+    <button>接続する</button>
+  </form>
+  <p id="status" role="status">確認中…</p>
+  <button id="source">この ToDo を同期元にする</button>
+  <button id="sync">今すぐ同期</button>
+  <footer><button id="forget" hidden>この Chrome の接続を解除</button></footer>
+  <script type="module" src="popup.mjs"></script>
+</body>
+</html>

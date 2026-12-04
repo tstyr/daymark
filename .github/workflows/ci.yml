@@ -1,0 +1,86 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.9
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test scripts/prepare_release.dart
+      - run: flutter analyze
+      - run: flutter test
+      - run: dart run scripts/prepare_release.dart
+      - run: flutter build windows --release --no-pub --split-debug-info=build/windows-symbols
+
+  android-and-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug --no-pub
+      - run: flutter build web --release --no-pub --no-web-resources-cdn
+
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@e95548e56dfa95d4e1a28d6f422fafe75c4c26fb # v2.0.3
+        with:
+          deno-version: 2.9.1
+      - run: deno fmt --check supabase/functions
+      - run: deno check supabase/functions/google/index.ts
+      - run: deno test supabase/functions/google
+      - uses: supabase/setup-cli@b60b5899c73b63a2d2d651b1e90db8d4c9392f51 # v1.6.0
+        with:
+          version: 2.75.0
+      - run: supabase start
+      - run: supabase test db
+
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tree and history with redaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          root=https://github.com/gitleaks/gitleaks/releases/download/v8.28.0
+          archive=gitleaks_8.28.0_linux_x64.tar.gz
+          curl --fail --silent --show-error --location "$root/$archive" --output "$archive"
+          curl --fail --silent --show-error --location "$root/gitleaks_8.28.0_checksums.txt" --output gitleaks_checksums.txt
+          awk -v file="$archive" '$NF == file { print }' gitleaks_checksums.txt | sha256sum --check -
+          tar -xzf "$archive" gitleaks
+          ./gitleaks dir "$GITHUB_WORKSPACE" --redact --no-banner
+          ./gitleaks git "$GITHUB_WORKSPACE" --redact --no-banner
+      - name: Scan locked Flutter dependencies
+        run: |
+          curl --fail --silent --show-error --location 'https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64' --output "$RUNNER_TEMP/osv-scanner"
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pubspec.lock

@@ -1,0 +1,85 @@
+import 'dart:convert';
+
+import 'platform_connection.dart'
+    if (dart.library.io) 'platform_connection_native.dart'
+    if (dart.library.js_interop) 'platform_connection_web.dart';
+
+abstract final class AppConfig {
+  static const version = '0.1.11';
+  static const name = String.fromEnvironment(
+    'DAYMARK_NAME',
+    defaultValue: 'Daymark',
+  );
+  static const _builtUrl = String.fromEnvironment('SUPABASE_URL');
+  static const _builtKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  static String? _localUrl, _localKey;
+  static bool _realtimeEnabled = const bool.fromEnvironment(
+    'DAYMARK_REALTIME_ENABLED',
+    defaultValue: true,
+  );
+  static bool _googleLoginEnabled = true;
+  static bool get realtimeEnabled => _realtimeEnabled;
+  static bool get googleLoginEnabled => _googleLoginEnabled;
+  static String get supabaseUrl => _localUrl ?? _builtUrl;
+  static String get publishableKey => _localKey ?? _builtKey;
+  static const privacyUrl = String.fromEnvironment('DAYMARK_PRIVACY_URL');
+  static const termsUrl = String.fromEnvironment('DAYMARK_TERMS_URL');
+  static const androidCallback = 'dev.daymark.app://auth/callback';
+  static const windowsCallback = 'http://127.0.0.1:43837/auth/callback';
+
+  static Future<void> loadConnection() async {
+    if (_builtUrl.isNotEmpty || _builtKey.isNotEmpty) {
+      return;
+    }
+    try {
+      final value = await readPublicConnection();
+      if (value == null || value.length > 8192) return;
+      final json = jsonDecode(value);
+      if (json case {
+        'supabaseUrl': final String url,
+        'publishableKey': final String key,
+      } when _isEndpoint(url) && _publicKey(key)) {
+        _localUrl = url;
+        _localKey = key;
+        _realtimeEnabled = json['realtime'] != false;
+        _googleLoginEnabled = json['googleLoginEnabled'] != false;
+      }
+    } on FormatException {
+      // Invalid local settings leave the sign-in screen unconfigured.
+    }
+  }
+
+  static bool get configured =>
+      _publicKey(publishableKey) && _isEndpoint(supabaseUrl);
+
+  static bool _isEndpoint(String value) {
+    if (value.length > 120) return false;
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        !uri.hasQuery &&
+        !uri.hasFragment &&
+        (uri.scheme == 'https' ||
+            (uri.scheme == 'http' &&
+                ['localhost', '127.0.0.1', '10.0.2.2'].contains(uri.host)));
+  }
+
+  static bool _publicKey(String value) {
+    if (RegExp(r'^sb_publishable_[A-Za-z0-9_-]{8,512}$').hasMatch(value)) {
+      return true;
+    }
+    try {
+      final parts = value.split('.');
+      if (parts.length != 3) return false;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      return payload is Map && payload['role'] == 'anon';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Uri webCallback(Uri page) => Uri.parse('${page.origin}/auth/callback');
+}

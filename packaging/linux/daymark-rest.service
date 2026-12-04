@@ -1,0 +1,21 @@
+[Unit]
+Description=Daymark PostgREST
+After=postgresql@17-daymark.service
+Requires=postgresql@17-daymark.service
+
+[Service]
+Type=simple
+User=daymark-rest
+EnvironmentFile=/etc/daymark/rest.env
+ExecStart=/opt/daymark-db/postgrest-v16.6/postgrest
+Restart=on-failure
+RestartSec=4s
+MemoryHigh=64M
+MemoryMax=112M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

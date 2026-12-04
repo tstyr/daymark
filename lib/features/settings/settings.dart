@@ -1,0 +1,849 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../app/theme.dart';
+import '../../core/config.dart';
+import '../../core/native_surface.dart';
+import '../../core/record.dart';
+import '../../core/workspace.dart';
+import '../../design_system/components.dart';
+import '../focus/focus_view.dart';
+import '../today/today.dart';
+import 'classroom_browser_setting.dart';
+import 'google_record.dart';
+
+class SettingsBody extends ConsumerWidget {
+  const SettingsBody({super.key, required this.logout});
+  final Future<void> Function() logout;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final workspace = ref.watch(workspaceProvider);
+    final prefs = workspace.preferences;
+    final email = workspace.client?.auth.currentUser?.email;
+    void set(String key, Object? value) =>
+        unawaited(workspace.save(workspace.preferences.change({key: value})));
+
+    Widget choice(
+      String caption,
+      String field,
+      String fallback,
+      Map<String, String> options,
+    ) => ListTile(
+      title: Text(caption),
+      trailing: DropdownButton<String>(
+        value: options.containsKey(prefs.string(field))
+            ? prefs.string(field)
+            : fallback,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final option in options.entries)
+            DropdownMenuItem(value: option.key, child: Text(option.value)),
+        ],
+        onChanged: (value) {
+          if (value != null) set(field, value);
+        },
+      ),
+    );
+
+    Widget duration(
+      String label,
+      String field,
+      int fallback, {
+      int limit = 1440,
+      bool isMinutes = true,
+    }) => ListTile(
+      title: Text(label),
+      trailing: Text(
+        isMinutes
+            ? context.l(
+                '${prefs.number(field, fallback)} 分',
+                '${prefs.number(field, fallback)} min',
+              )
+            : '${prefs.number(field, fallback)}',
+      ),
+      onTap: () async {
+        final value = await editor<int>(
+          context,
+          MinutesEditor(
+            prefs.number(field, fallback),
+            limit: limit,
+            label: isMinutes ? null : label,
+          ),
+        );
+        if (value != null) set(field, value);
+      },
+    );
+
+    Widget flag(String title, String field) => SwitchListTile(
+      title: Text(title),
+      value: prefs.flag(field),
+      onChanged: (value) => set(field, value),
+    );
+
+    Widget group(String title, List<Widget> rows) => Padding(
+      padding: const EdgeInsets.only(bottom: 23),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionLabel(title),
+          Group(child: divided(context, rows)),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        group(context.l('外観', 'Appearance'), [
+          choice(context.l('テーマ', 'Theme'), 'theme', 'system', {
+            'system': context.l('システム連動', 'System'),
+            'light': context.l('ライト', 'Light'),
+            'dark': context.l('ダーク', 'Dark'),
+          }),
+          choice(context.l('アクセントカラー', 'Accent color'), 'accent', 'blue', {
+            'blue': context.l('ブルー', 'Blue'),
+            'indigo': context.l('インディゴ', 'Indigo'),
+            'green': context.l('グリーン', 'Green'),
+            'gray': context.l('グレー', 'Gray'),
+          }),
+          choice(context.l('言語', 'Language'), 'language', 'system', {
+            'system': context.l('システム連動', 'System'),
+            'ja': '日本語',
+            'en': 'English',
+          }),
+          ListTile(
+            title: Text(context.l('文字サイズ', 'Text size')),
+            trailing: SizedBox(
+              width: 125,
+              child: DropdownButton<int>(
+                isExpanded: true,
+                value:
+                    const [
+                      90,
+                      100,
+                      110,
+                      120,
+                      130,
+                      140,
+                    ].contains(prefs.number('textScale'))
+                    ? prefs.number('textScale')
+                    : 100,
+                items: [
+                  for (final size in [90, 100, 110, 120, 130, 140])
+                    DropdownMenuItem(value: size, child: Text('$size%')),
+                ],
+                onChanged: (value) {
+                  if (value != null) set('textScale', value);
+                },
+              ),
+            ),
+          ),
+          ListTile(
+            title: Text(context.l('今日画面の構成', 'Customize Today')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => editor<void>(context, _TodayPreferences(workspace)),
+          ),
+        ]),
+        group(context.l('集中', 'Focus'), [
+          duration(context.l('集中時間', 'Focus duration'), 'work', 25),
+          duration(context.l('短い休憩', 'Short break'), 'short', 5),
+          duration(context.l('長い休憩', 'Long break'), 'long', 15),
+          duration(
+            context.l('長い休憩までの回数', 'Rounds before a long break'),
+            'rounds',
+            4,
+            limit: 20,
+            isMinutes: false,
+          ),
+          duration(
+            context.l('Flowtime の作業と休憩の比率', 'Flowtime work to break ratio'),
+            'flowRatio',
+            5,
+            limit: 20,
+            isMinutes: false,
+          ),
+          flag(context.l('休憩を自動開始', 'Start breaks automatically'), 'autoBreak'),
+          flag(context.l('次の集中を自動開始', 'Start focus automatically'), 'autoWork'),
+          if (!kIsWeb)
+            ListTile(
+              title: Text(
+                context.l(
+                  '通知をこの端末に切り替える',
+                  'Toggle notifications on this device',
+                ),
+              ),
+              trailing: const Icon(Icons.notifications_outlined),
+              onTap: () => NativeSurface.designate(workspace),
+            ),
+          flag(
+            context.l('終了通知を無音にする', 'Mute completion notifications'),
+            'muteNotification',
+          ),
+        ]),
+        group(context.l('カレンダーと締切', 'Calendar and deadlines'), [
+          flag(
+            context.l('週の始まりを日曜日にする', 'Start the week on Sunday'),
+            'sundayFirst',
+          ),
+          flag(
+            context.l('締切を D−日数で表示', 'Use D−days for deadlines'),
+            'deadlineCompact',
+          ),
+        ]),
+        if (!workspace.demo)
+          group(context.l('アカウントと同期', 'Account and sync'), [
+            ListTile(
+              leading: const Icon(Icons.sync_rounded),
+              title: Text(
+                workspace.offline
+                    ? context.l('オフライン', 'Offline')
+                    : context.l('同期', 'Sync'),
+              ),
+              subtitle: workspace.lastSync == null
+                  ? null
+                  : Text(
+                      context.l(
+                        '最終同期 ${TimeOfDay.fromDateTime(workspace.lastSync!).format(context)}',
+                        'Last sync ${TimeOfDay.fromDateTime(workspace.lastSync!).format(context)}',
+                      ),
+                    ),
+              trailing: TextButton(
+                onPressed: workspace.sync,
+                child: Text(context.l('手動同期', 'Sync now')),
+              ),
+            ),
+            _GoogleSetting(workspace, 'calendar', 'Google Calendar'),
+            _GoogleSetting(workspace, 'tasks', 'Google Tasks'),
+            if (kIsWeb) ...[
+              _GoogleSetting(workspace, 'classroom', 'Google Classroom'),
+              ClassroomBrowserSetting(workspace),
+              _GoogleSetting(
+                workspace,
+                'classroom-files',
+                context.l('Classroom の PDF 閲覧', 'Classroom PDF preview'),
+              ),
+            ],
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: Text(context.l('ログアウト', 'Sign out')),
+              subtitle: email == null ? null : Text(email),
+              onTap: logout,
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.person_remove_outlined,
+                color: context.colors.danger,
+              ),
+              title: Text(context.l('アカウントを削除', 'Delete account')),
+              onTap: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: Text(
+                      context.l('アカウントを削除しますか？', 'Delete your account?'),
+                    ),
+                    content: Text(
+                      context.l(
+                        'クラウド上のアプリデータと Google 連携を削除します。Google の元データは保持されます。',
+                        'App data and Google connections will be removed. Your original Google records will be kept.',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text(context.l('キャンセル', 'Cancel')),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: Text(context.l('削除', 'Delete')),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !context.mounted) return;
+                try {
+                  await workspace.client!.functions.invoke(
+                    'google/delete-account',
+                  );
+                  await workspace.clearCache(force: true);
+                  await logout();
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          context.l(
+                            'アカウントを削除できませんでした',
+                            'Could not delete the account',
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ]),
+        group(context.l('データ管理', 'Data'), [
+          for (final format in ['JSON', 'CSV'])
+            ListTile(
+              leading: const Icon(Icons.file_download_outlined),
+              title: Text(context.l('$format エクスポート', 'Export $format')),
+              onTap: () => editor<void>(context, _Export(workspace, format)),
+            ),
+          ListTile(
+            leading: const Icon(Icons.file_upload_outlined),
+            title: Text(context.l('JSON インポート', 'Import JSON')),
+            onTap: () => editor<void>(context, _Import(workspace)),
+          ),
+          if (!workspace.demo)
+            ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: Text(context.l('端末キャッシュを削除', 'Clear device cache')),
+              onTap: workspace.pending > 0
+                  ? null
+                  : () => workspace.clearCache(),
+            ),
+        ]),
+        group(context.l('アプリ情報', 'About'), [
+          ListTile(
+            leading: const BrandMark(size: 28),
+            title: const Text(AppConfig.name),
+            trailing: const Text(AppConfig.version),
+          ),
+          ListTile(
+            title: Text(context.l('オープンソースライセンス', 'Open-source licenses')),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: AppConfig.name,
+              applicationVersion: AppConfig.version,
+            ),
+          ),
+          if (Uri.tryParse(AppConfig.privacyUrl)?.scheme == 'https')
+            ListTile(
+              title: Text(context.l('プライバシーポリシー', 'Privacy policy')),
+              trailing: const Icon(Icons.open_in_new_rounded),
+              onTap: () => launchUrl(
+                Uri.parse(AppConfig.privacyUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+        ]),
+      ],
+    );
+  }
+}
+
+class _TodayPreferences extends ConsumerWidget {
+  const _TodayPreferences(this.workspace);
+  final Workspace workspace;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(workspaceProvider).preferences;
+    final keys = <dynamic>{
+      ...prefs.strings('todayOrder').where(todaySections.contains),
+      ...todaySections,
+    }.toList();
+    final hidden = prefs.strings('todayHidden').toSet();
+    return SizedBox(
+      height: 470,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionLabel(context.l('今日画面の構成', 'Customize Today')),
+            SwitchListTile(
+              title: Text(context.l('空のセクションを隠す', 'Hide empty sections')),
+              value: prefs.flag('hideEmptyToday'),
+              onChanged: (value) => workspace.save(
+                workspace.preferences.change({'hideEmptyToday': value}),
+              ),
+            ),
+            Expanded(
+              child: ReorderableListView.builder(
+                itemCount: keys.length,
+                buildDefaultDragHandles: false,
+                onReorderItem: (old, next) {
+                  keys.insert(next, keys.removeAt(old));
+                  unawaited(
+                    workspace.save(
+                      workspace.preferences.change({'todayOrder': keys}),
+                    ),
+                  );
+                },
+                itemBuilder: (context, index) {
+                  final key = keys[index];
+                  return ListTile(
+                    key: ValueKey(key),
+                    title: Text(todaySectionName(context, key)),
+                    leading: Checkbox(
+                      value: !hidden.contains(key),
+                      onChanged: (_) {
+                        if (!hidden.add(key)) hidden.remove(key);
+                        unawaited(
+                          workspace.save(
+                            workspace.preferences.change({
+                              'todayHidden': hidden.toList(),
+                            }),
+                          ),
+                        );
+                      },
+                    ),
+                    trailing: ReorderableDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.drag_handle_rounded),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GoogleSetting extends StatefulWidget {
+  const _GoogleSetting(this.workspace, this.service, this.title);
+  final Workspace workspace;
+  final String service, title;
+  @override
+  State<_GoogleSetting> createState() => _GoogleSettingState();
+}
+
+class _GoogleSettingState extends State<_GoogleSetting>
+    with WidgetsBindingObserver {
+  bool linked = false, busy = true, error = false;
+  bool needsClassroom = false;
+  int conflicts = 0;
+  Future<dynamic> request(String endpoint) async =>
+      (await widget.workspace.client!.functions.invoke(
+        'google/$endpoint',
+        body: {'service': widget.service},
+      )).data;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(status());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(status());
+  }
+
+  Future<void> status() async {
+    try {
+      final reply = await request('status') as Map;
+      if (mounted) {
+        final firstSync =
+            reply['linked'] == true && !linked && reply['syncedAt'] == null;
+        setState(() {
+          linked = reply['linked'] == true;
+          conflicts = (reply['conflicts'] as num?)?.toInt() ?? 0;
+          busy = false;
+          error = false;
+          needsClassroom = false;
+        });
+        if (firstSync && widget.service != 'classroom-files') {
+          unawaited(widget.workspace.syncGoogleSoon(widget.service));
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = true;
+        });
+      }
+    }
+  }
+
+  Future<void> run(String command) async {
+    if (command == 'conflicts') {
+      await reviewConflicts();
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = false;
+      needsClassroom = false;
+    });
+    try {
+      final response = await request(command) as Map;
+      if (command == 'start') {
+        final uri = Uri.parse(response['url'] as String);
+        if (uri.scheme != 'https' ||
+            uri.host != 'accounts.google.com' ||
+            !await launchUrl(
+              uri,
+              mode: kIsWeb
+                  ? LaunchMode.platformDefault
+                  : LaunchMode.externalApplication,
+              webOnlyWindowName: '_self',
+            )) {
+          throw StateError('Authorization unavailable');
+        }
+      } else {
+        await widget.workspace.sync();
+      }
+      if (mounted) await status();
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = true;
+          needsClassroom =
+              widget.service == 'classroom-files' &&
+              failure is FunctionException &&
+              failure.status == 428;
+        });
+      }
+    }
+  }
+
+  Future<void> reviewConflicts() async {
+    final rows = request('conflicts');
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.l('同期競合', 'Sync conflicts')),
+        children: [
+          FutureBuilder<dynamic>(
+            future: rows,
+            builder: (context, snapshot) {
+              final items = snapshot.data;
+              if (items is List && items.isNotEmpty) {
+                return Column(
+                  children: [
+                    for (final row in items.whereType<Map>())
+                      if (row['id'] is String)
+                        ListTile(
+                          title: Text(
+                            row['title'] as String? ??
+                                context.l('無題', 'Untitled'),
+                          ),
+                          subtitle: row['deleted'] == true
+                              ? Text(
+                                  context.l(
+                                    'Daymark で削除済み',
+                                    'Deleted in Daymark',
+                                  ),
+                                )
+                              : null,
+                          onTap: () =>
+                              Navigator.pop(context, row['id'] as String),
+                        ),
+                  ],
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(switch (snapshot.connectionState) {
+                  ConnectionState.done when items is List => context.l(
+                    '同期競合はありません。',
+                    'No sync conflicts.',
+                  ),
+                  ConnectionState.done => context.l(
+                    '同期競合を取得できませんでした。',
+                    'Could not load sync conflicts.',
+                  ),
+                  _ => context.l('確認中', 'Checking'),
+                }),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+    if (selected != null && mounted) {
+      await showGoogleRecord(
+        context,
+        widget.workspace,
+        widget.service,
+        selected,
+      );
+    }
+    if (mounted) await status();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(widget.title),
+    subtitle: Text(
+      needsClassroom
+          ? context.l(
+              '先に Google Classroom を連携してください',
+              'Connect Google Classroom first',
+            )
+          : error
+          ? context.l('連携を確認できません', 'Connection unavailable')
+          : busy
+          ? context.l('確認中', 'Checking')
+          : linked && conflicts != 0
+          ? context.l('同期競合 $conflicts 件', '$conflicts sync conflicts')
+          : linked
+          ? context.l('接続済み', 'Connected')
+          : widget.service == 'classroom-files'
+          ? context.l('添付 PDF を Daymark 内で開く', 'Open attached PDFs in Daymark')
+          : widget.service == 'classroom'
+          ? context.l(
+              '授業で使う Google アカウントを選択',
+              'Choose the Google account you use for class',
+            )
+          : context.l('未接続', 'Disconnected'),
+    ),
+    trailing: busy
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : linked
+        ? PopupMenuButton<String>(
+            onSelected: run,
+            itemBuilder: (context) => [
+              if (widget.service != 'classroom-files')
+                PopupMenuItem(
+                  value: 'sync',
+                  child: Text(context.l('同期する', 'Sync')),
+                ),
+              if (conflicts != 0)
+                PopupMenuItem(
+                  value: 'conflicts',
+                  child: Text(context.l('同期競合を確認', 'Review sync conflicts')),
+                ),
+              PopupMenuItem(
+                value: 'disconnect',
+                child: Text(context.l('連携解除', 'Disconnect')),
+              ),
+            ],
+          )
+        : TextButton(
+            onPressed: () => run('start'),
+            child: Text(context.l('連携する', 'Connect')),
+          ),
+  );
+}
+
+class _Export extends StatefulWidget {
+  const _Export(this.workspace, this.format);
+  final Workspace workspace;
+  final String format;
+  @override
+  State<_Export> createState() => _ExportState();
+}
+
+class _ExportState extends State<_Export> {
+  late final Future<List<Record>> rows = widget.workspace.exportRows();
+
+  String csv(String text) {
+    final clean = RegExp(r'^[\s]*[=+@-]').hasMatch(text) ? "'$text" : text;
+    return '"${clean.replaceAll('"', '""')}"';
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Record>>(
+    future: rows,
+    builder: (context, snapshot) {
+      final records = snapshot.data;
+      final content = records == null
+          ? null
+          : widget.format == 'JSON'
+          ? const JsonEncoder.withIndent('  ').convert({
+              'schema': 1,
+              'records': records.map((row) => row.toJson()).toList(),
+            })
+          : [
+              'kind,title,date,deadline',
+              for (final row in records)
+                [
+                  row.kind.name,
+                  row.title,
+                  row.string('date'),
+                  row.string('due'),
+                ].map(csv).join(','),
+            ].join('\r\n');
+      return Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionLabel(
+              context.l('${widget.format} エクスポート', 'Export ${widget.format}'),
+            ),
+            if (snapshot.hasError)
+              Text(
+                context.l('すべてのデータを取得できませんでした', 'Could not fetch all records'),
+              )
+            else if (content == null)
+              const Center(child: CircularProgressIndicator())
+            else ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    content,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: content));
+                  if (context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: Text(context.l('コピー', 'Copy')),
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _Import extends StatefulWidget {
+  const _Import(this.workspace);
+  final Workspace workspace;
+  @override
+  State<_Import> createState() => _ImportState();
+}
+
+class _ImportState extends State<_Import> {
+  final source = TextEditingController();
+  bool invalid = false, importing = false;
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
+  }
+
+  Future<void> run() async {
+    final List<Record> rows;
+    try {
+      if (source.text.length > 2000000) throw const FormatException();
+      final data = jsonDecode(source.text);
+      if (data is! Map ||
+          data['schema'] != 1 ||
+          data['records'] is! List ||
+          (data['records'] as List).length > 500) {
+        throw const FormatException();
+      }
+      rows = (data['records'] as List)
+          .map((row) => Record.fromJson((row as Map).cast<String, dynamic>()))
+          .where(
+            (row) =>
+                !row.deleted &&
+                row.kind != Kind.preference &&
+                row.kind != Kind.habitLog,
+          )
+          .toList();
+      final ids = {for (final row in rows) row.id};
+      if (ids.length != rows.length ||
+          rows.any(
+            (row) =>
+                row.title.trim().isEmpty ||
+                row.title.length > 240 ||
+                (row.kind == Kind.event &&
+                    (row.time('start') == null ||
+                        row.time('end') == null ||
+                        !row.time('end')!.isAfter(row.time('start')!))),
+          )) {
+        throw const FormatException();
+      }
+    } catch (_) {
+      setState(() => invalid = true);
+      return;
+    }
+    setState(() => importing = true);
+    final ids = {for (final row in rows) row.id: newId()};
+    final sorted = [...rows]
+      ..sort(
+        (a, b) =>
+            (a.kind == Kind.project
+                    ? 0
+                    : a.kind == Kind.task
+                    ? 1
+                    : 2)
+                .compareTo(
+                  b.kind == Kind.project
+                      ? 0
+                      : b.kind == Kind.task
+                      ? 1
+                      : 2,
+                ),
+      );
+    for (final row in sorted) {
+      final data = {...row.data}
+        ..removeWhere(
+          (key, _) =>
+              key.startsWith('external') ||
+              key.startsWith('google') ||
+              ['calendarName', 'readOnly', 'parentId'].contains(key),
+        );
+      for (final field in ['projectId', 'taskId']) {
+        data[field] = ids[data[field]];
+      }
+      await widget.workspace.save(Record(ids[row.id]!, row.kind, data));
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionLabel(context.l('JSON インポート', 'Import JSON')),
+          TextField(
+            controller: source,
+            minLines: 5,
+            maxLines: 8,
+            decoration: InputDecoration(
+              hintText: context.l('エクスポートした JSON を貼り付け', 'Paste exported JSON'),
+              errorText: invalid
+                  ? context.l('読み込めない JSON です', 'Unsupported JSON')
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: importing ? null : run,
+            child: Text(context.l('追加する', 'Import')),
+          ),
+        ],
+      ),
+    ),
+  );
+}

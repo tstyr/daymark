@@ -1,0 +1,36 @@
+# Daymark の設計
+
+Dart の表示名は `AppConfig`、ネイティブ版の表示名は Android と Windows のリソースで管理する。パッケージ ID と OAuth コールバックの識別子は互換性のため別に管理する。
+
+## 技術構成
+
+Flutter 3.44.9 と Dart 3.12.2、Riverpod、Supabase Auth・PostgreSQL・Realtime、Supabase Edge Functions を使用する。Android は Kotlin、Windows は Flutter の Win32 ランナーを使う。Flutter とプラグインの公開された対応プラットフォームを確認した。実際の検証結果は `verification.md` を参照。
+
+- [Flutter SDK アーカイブ](https://docs.flutter.dev/install/archive) · [Windows](https://docs.flutter.dev/platform-integration/windows/setup) · [Android](https://docs.flutter.dev/platform-integration/android/setup)
+- [Riverpod](https://pub.dev/packages/flutter_riverpod) · [Supabase Flutter](https://pub.dev/packages/supabase_flutter) · [Secure Storage](https://pub.dev/packages/flutter_secure_storage)
+- [Google ログイン](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Realtime](https://supabase.com/docs/guides/realtime/postgres-changes)
+- [Google API 用サーバー認可](https://developers.google.com/identity/protocols/oauth2/web-server) · [Calendar 差分同期](https://developers.google.com/workspace/calendar/api/guides/sync) · [Tasks 一覧 API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list)
+
+## 画面
+
+Windows はサイドバー、コンテンツ、当日の予定と集中状態を表示する右ペインを使う。横幅に合わせて右ペインとサイドバーを折りたたむ。Android は下部ナビゲーション、縮小ヘッダー、編集シートを使う。日本語・英語、ライト・ダーク・システム連動、共有の色・角丸・余白を使う。
+
+## 認証と保存
+
+- Google ログインは Supabase Auth の PKCE を使う。Web は同じオリジンの `/auth/callback`、Android は専用 URI、Windows は IPv4 ループバックで認可コードを受け取る。クライアントに設定するのは Supabase の公開キー。
+- Supabase セッションと未送信変更は OS のセキュアストレージで分離保存する。アカウントごとにキャッシュのキーを分ける。保存するセッションから Google 用トークンを除く。
+- PostgreSQL の所有者は JWT の `auth.uid()` で決定する。端末は SELECT と専用 RPC でアクセスする。RLS と複合キーでユーザーを分離し、クライアントへの管理者権限を付与しない。
+- Google API への権限はログインから分離する。追加承認には短命の一回限りの state と PKCE を使う。サーバー側の非公開スキーマで AES-GCM 暗号化した連携資格情報を保管する。暗号鍵は Edge Function の環境変数に置く。
+- 開発デモは専用エントリーポイントと架空データを使う。通常のエントリーポイントは設定と認証を要求する。
+
+## データモデルと同期
+
+タスク、予定、プロジェクト、習慣、締切、ノート、設定などを種類付きの UUID レコードで保存する。バージョンとソフト削除を共通化し、バージョン付き変更 RPC に UUID 操作 ID を渡す。競合時は端末の変更内容を保持し、再適用またはサーバー版の採用を選べる。サーバーは以前のノート版を記録する。予定日と UTC の締切を別フィールドで扱う。
+
+画面は Realtime を再取得の合図として使い、アプリ復帰と通信復旧でも再取得する。バックオフを行い、ローカルの未送信変更を同期中として表示する。通常の削除はソフト削除として配信する。
+
+タイマーはサーバー時刻に基づく状態遷移 RPC を使う。ユーザー単位で 1 件をロックし、完了した区間はセッション ID と区間番号で重複を防ぐ。表示時刻は端末で投影し、秒ごとの書き込みを行わない。
+
+## プラットフォームと同期の制約
+
+Google Tasks は予定日までを同期し、時刻付き締切は Daymark に保存する。作成の応答を受け取れなかった場合は、再試行の前に Google 側で対象のタスクを照合する。Android のバックグラウンド動作と通知は端末の権限と電力設定に従う。

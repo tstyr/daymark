@@ -1,0 +1,11 @@
+<resources>
+    <string name="daymark_name">Daymark</string>
+    <string name="widget_today">Daymark · Today’s tasks</string>
+    <string name="widget_focus">Daymark · Focus timer</string>
+    <string name="widget_habit">Daymark · Habits</string>
+    <string name="widget_deadline">Daymark · Deadlines</string>
+    <string name="widget_calendar">Daymark · Calendar</string>
+    <color name="daymark_widget_text">#17191E</color>
+    <color name="daymark_widget_muted">#666B75</color>
+    <color name="daymark_widget_accent">#3569D9</color>
+</resources>

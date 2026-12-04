@@ -1,0 +1,5 @@
+<resources>
+    <color name="daymark_widget_text">#F2F3F6</color>
+    <color name="daymark_widget_muted">#A1A5AD</color>
+    <color name="daymark_widget_accent">#91B2FF</color>
+</resources>

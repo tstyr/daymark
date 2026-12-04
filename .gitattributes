@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+/android/gradlew text eol=lf
+/scripts/pre-commit text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf

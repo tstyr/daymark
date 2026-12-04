@@ -1,0 +1,43 @@
+name: daymark
+description: A self-hostable planner and focus workspace for Windows, Android and web.
+publish_to: none
+version: 0.1.11+12
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: 3.5.0
+  audioplayers: 6.8.1
+  flutter_secure_storage: 11.2.0
+  http: 1.6.0
+  intl: 0.20.2
+  supabase_flutter: 2.18.3
+  url_launcher: 6.3.2
+  uuid: 4.5.2
+  markdown: 7.3.0
+  timezone: 0.11.2
+  web: 1.1.1
+  # Keep the stable platform implementations that use the Android SDK directly.
+  path_provider_android: 2.2.23
+  shared_preferences_android: 2.4.28
+dependency_overrides:
+  flutter_secure_storage_windows:
+    path: third_party/flutter_secure_storage_windows
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: 6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Daymark Sans
+      fonts:
+        - asset: assets/fonts/NotoSansJP.ttf
+  assets:
+    - assets/audio/
+    - assets/fonts/OFL.txt

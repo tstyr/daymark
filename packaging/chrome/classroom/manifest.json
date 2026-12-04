@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Daymark Classroom",
+  "version": "0.1.3",
+  "description": "開いている Google Classroom の ToDo から、課題と締切を Daymark に取り込みます。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzi1GRzxDoq99APxgaL69HmJ4ogYBUxzJPgi8eVdfmFUzYnWzIeE406ZTH0L5BTV4vSd9Rc6p2eo55AUOk7vWjiwdOgLbVZlH32IVUlwYk8h2YJ8y21I4rrIV1Qr1j7TRoHzzPMKQfBlouJxR3lKOAWPV6O7k047/iKf5mJc3Fd7xBgPRndxO/oO6jetuBjuiZw+KvLAXmtRzDxdd5WbGAOF92MlJmQsSBMK9fdjIbpEP8/14MUZ2Tqz4jUZGDC/WZ0ntBfkP1LhycFjMQVsms/nJTP42llRIBo4duKT9Z8TFjERn5OJddMaKeYZD2FVWy388OrQz861f2hurujpGuQIDAQAB",
+  "permissions": ["alarms", "scripting", "storage"],
+  "host_permissions": ["https://classroom.google.com/*", "https://daymark.hakaa.dev/*"],
+  "background": { "service_worker": "background.mjs", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Daymark Classroom" }
+}
