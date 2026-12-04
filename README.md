@@ -19,13 +19,27 @@ The demo uses sample data and needs neither a Google account nor a backend. The 
 | --- | --- |
 | Web | Run the browser demo on desktop or mobile. |
 | Windows | Download the unsigned x64 portable demo for Windows 10 or 11. |
-| Android | Build from source for ARM64 on Android 8.0 or newer. Signed distribution is pending. |
+| Android | Download the signed APK for ARM64 phones and tablets running Android 8.0 or later. |
 
 ## AI-assisted study imports
 
 Generate a prompt in Study and use it with an AI service of your choice. You can give that service a worksheet image or PDF you have permission to use and ask it for Daymark Study JSON. Paste the output or import JSON, CSV or TSV, then review the cards before adding them. Daymark does not analyze images or send materials to an AI provider. [Import formats and examples](docs/study-import.md)
 
-## Install or run from source
+## Install
+
+**Android**
+
+1. Download `Daymark-0.2.1-alpha.1-Android-arm64.apk` and `SHA256SUMS-Android.txt` from [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1). Compare the APK's SHA-256 hash with the manifest before opening it.
+2. Open the APK from your browser or file manager. If Android prompts you, allow installations from that source and confirm. You can turn this permission off again afterward.
+3. For updates, open the new APK over the installed copy. Daymark releases use the package ID `dev.daymark.daymark` and the same signing key. A prior development build signed with another key cannot be updated in place. Export any data you need before removing such a build.
+
+The Android Alpha opens at Google sign-in. The hosted workspace is limited to registered testers. The [Web demo](https://daymark.hakaa.dev/demo/) is available without an account.
+
+**Windows**
+
+Extract the x64 portable demo ZIP on Windows 10 or 11 and open `daymark.exe` alongside its DLLs and data directory. Daymark's Windows executable is unsigned and Windows may display a warning. See the [installation notes](docs/install-alpha.md) for checksum commands.
+
+## Run from source
 
 For an account-free development build, install Flutter 3.44.9 and Chrome and run the following.
 
@@ -34,11 +48,11 @@ flutter pub get --enforce-lockfile
 flutter run -d chrome --target lib/main_demo.dart
 ```
 
-For the Windows portable demo, extract the ZIP and open `daymark.exe` alongside its DLLs and data directory. The [installation notes](docs/install-alpha.md) cover checksums and signing. The [setup guide](docs/setup.md) covers Windows, Android and a configured workspace.
+The [setup guide](docs/setup.md) covers Windows, Android and a configured workspace.
 
 ## Data and privacy
 
-Daymark has no advertising or analytics. The workspace export includes active records and study history in JSON. Study decks can also be exported separately. CSV export is a summary and full restore is unavailable. See the [software privacy description](PRIVACY.md).
+The Public Alpha is free of charge, with no advertising, paid plans or analytics. The workspace export includes active records and study history in JSON. Study decks can also be exported separately. CSV export is a summary and full restore is unavailable. See the [software privacy description](PRIVACY.md).
 
 ## Self-hosting and contributing
 

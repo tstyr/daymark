@@ -8,7 +8,23 @@ Use Windows 10 or 11 on an x64 PC. Extract the portable ZIP before running dayma
 
 ## Android
 
-The APK targets ARM64 devices running Android 8.0 or later. Verify the APK signature before installing. An unsigned release candidate is for inspection. An upgrade requires the same application ID and signing key as the installed copy.
+Download the signed APK and `SHA256SUMS-Android.txt` from [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1). The APK supports Android 8.0 or later on ARM64. Check the download, then open it on your device. If Android asks, allow installation from the browser or file manager you opened it with. You can turn that permission off afterward.
+
+Install later APKs over the existing Daymark app. The package ID is `dev.daymark.daymark`. Android requires the signing key to match the installed copy. If you have a development build signed with another key, export the data you need before removing it. The official workspace still requires an approved test account.
+
+## Checksums
+
+For Android, compare the result with `SHA256SUMS-Android.txt`. For the Web and Windows ZIPs, use `SHA256SUMS.txt`.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Daymark-0.2.1-alpha.1-Android-arm64.apk
+```
+
+```sh
+sha256sum Daymark-0.2.1-alpha.1-Android-arm64.apk
+```
+
+With Android SDK Build Tools, run `apksigner verify --print-certs Daymark-0.2.1-alpha.1-Android-arm64.apk`. Compare the signer's certificate SHA-256 with the fingerprint in the release notes.
 
 ## Alpha limitations
 

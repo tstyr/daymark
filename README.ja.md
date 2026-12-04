@@ -19,11 +19,25 @@ Daymark はタスク、カレンダー、ノート、集中タイマー、暗記
 | --- | --- |
 | Web | PC やモバイルブラウザーでデモを試せます。 |
 | Windows | Windows 10・11 の x64 向けに未署名のポータブルデモを配布しています。 |
-| Android | Android 8.0 以降の ARM64 向けにソースからビルドできます。署名済み APK は準備中です。 |
+| Android | Android 8.0 以降の ARM64 スマートフォン・タブレット向けに署名済み APK を配布しています。 |
 
 ## AI 教材の取り込み
 
 暗記画面のプロンプトを任意の AI サービスで使えます。利用許可のある問題集の画像や PDF をそのサービスに渡し、Daymark Study 形式の JSON を生成するよう指示できます。出力の貼り付けや JSON・CSV・TSV の読み込み後、内容を確認してからカードを追加します。Daymark 内での画像解析や AI サービスへの自動送信はありません。[インポート形式とサンプル](docs/study-import.md)
+
+## インストール
+
+**Android**
+
+1. [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) から `Daymark-0.2.1-alpha.1-Android-arm64.apk` と `SHA256SUMS-Android.txt` をダウンロードし、APK の SHA-256 を一覧と照合します。
+2. ブラウザーかファイル管理アプリから APK を開きます。端末から求められた場合は、そのアプリからのインストールを許可します。インストール後は許可をオフに戻せます。
+3. 更新は、インストール済みのアプリを残したまま新しい APK を開きます。配布版のアプリ ID は `dev.daymark.daymark` で、更新も同じ鍵で署名します。署名が異なる開発版には上書きできません。開発版を削除する場合は、先に必要なデータを書き出してください。
+
+Android の Alpha は Google ログイン画面から始まります。公式ワークスペースは登録済みテストアカウント向けです。[Web デモ](https://daymark.hakaa.dev/demo/) はアカウント不要で使えます。
+
+**Windows**
+
+Windows 10・11 の x64 でポータブルデモ ZIP を展開し、DLL やデータフォルダーと同じ場所にある `daymark.exe` を起動します。実行ファイルは未署名のため、Windows が警告を表示する場合があります。照合コマンドは [配布物の手順](docs/install-alpha.md) に記載しています。
 
 ## ソースから動かす
 
@@ -34,11 +48,11 @@ flutter pub get --enforce-lockfile
 flutter run -d chrome --target lib/main_demo.dart
 ```
 
-Windows のポータブルデモは ZIP を展開し、DLL やデータフォルダーと同じ場所にある `daymark.exe` を起動します。チェックサムと署名の情報は [配布物の手順](docs/install-alpha.md) を参照してください。Windows・Android のビルドやサーバーの設定は [セットアップ手順](docs/setup.md) にあります。
+Windows・Android のビルドやサーバーの設定は [セットアップ手順](docs/setup.md) にあります。
 
 ## データとプライバシー
 
-広告やアクセス解析はありません。設定画面から現在のレコードと学習履歴を JSON で保存できます。CSV は一覧用で、データの完全復元には未対応です。[ソフトウェアのプライバシー](PRIVACY.md)
+Public Alpha は無料です。広告、有料プラン、アクセス解析はありません。設定画面から現在のレコードと学習履歴を JSON で保存できます。CSV は一覧用で、データの完全復元には未対応です。[ソフトウェアのプライバシー](PRIVACY.md)
 
 ## セルフホストと開発参加
 
