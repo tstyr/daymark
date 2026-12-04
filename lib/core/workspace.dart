@@ -162,8 +162,9 @@ class Workspace extends ChangeNotifier {
               final kind = Kind.values
                   .where((item) => item.name == name)
                   .firstOrNull;
-              if (kind == null || modules.enabled(moduleForKind(kind)))
+              if (kind == null || modules.enabled(moduleForKind(kind))) {
                 _schedule();
+              }
             },
           )
           ..subscribe((status, _) {
@@ -525,8 +526,9 @@ class Workspace extends ChangeNotifier {
     if (demo ||
         _disposed ||
         !modules.enabled(ModuleId.integrations) ||
-        !AppConfig.googleSyncEnabled(service))
+        !AppConfig.googleSyncEnabled(service)) {
       return;
+    }
     try {
       await client!.functions
           .invoke('google/sync', body: {'service': service})

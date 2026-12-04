@@ -6,6 +6,25 @@ import 'package:daymark/features/today/today.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('layout follows width and the phone bar can pin Study', () {
+    expect(workspaceLayout(390, android: true), WorkspaceLayout.phone);
+    expect(workspaceLayout(740, android: true), WorkspaceLayout.rail);
+    expect(workspaceLayout(940, android: true), WorkspaceLayout.sidebar);
+    expect(workspaceLayout(1200, android: true), WorkspaceLayout.contextual);
+    const prefs = Record(preferencesId, Kind.preference, {
+      'phoneNavigation': ['study', 'focus', 'notes', 'tasks'],
+      'navigationOrder': ['notes', 'study', 'tasks'],
+      'disabledModules': ['focus'],
+    });
+    expect(phonePages(prefs), [
+      WorkspacePage.today,
+      WorkspacePage.notes,
+      WorkspacePage.study,
+      WorkspacePage.tasks,
+      WorkspacePage.more,
+    ]);
+  });
+
   test(
     'module settings hide navigation without deleting profile records',
     () async {

@@ -1,0 +1,6 @@
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/daymark_icon_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_daymark</item>
+    </style>
+</resources>

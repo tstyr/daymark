@@ -62,6 +62,45 @@ const defaultPhonePages = [
   WorkspacePage.focus,
   WorkspacePage.more,
 ];
+
+const phonePageOptions = [
+  WorkspacePage.inbox,
+  WorkspacePage.calendar,
+  WorkspacePage.tasks,
+  WorkspacePage.focus,
+  WorkspacePage.habits,
+  WorkspacePage.deadlines,
+  WorkspacePage.notes,
+  WorkspacePage.study,
+  WorkspacePage.statistics,
+  WorkspacePage.projects,
+];
+
+List<WorkspacePage> phonePages(Record preferences) {
+  final stored = preferences.data.containsKey('phoneNavigation');
+  final requested = stored
+      ? orderedPages(preferences, phonePageOptions).where(
+          (page) => preferences.strings('phoneNavigation').contains(page.name),
+        )
+      : defaultPhonePages.where((page) => !pageOwner(page).required);
+  return [
+    WorkspacePage.today,
+    ...requested
+        .where((page) => visibleInNavigation(preferences, page))
+        .take(3),
+    WorkspacePage.more,
+  ];
+}
+
+enum WorkspaceLayout { phone, rail, sidebar, contextual }
+
+WorkspaceLayout workspaceLayout(double width, {required bool android}) =>
+    switch (width) {
+      >= 1140 => WorkspaceLayout.contextual,
+      >= 850 => WorkspaceLayout.sidebar,
+      _ when width >= (android ? 720 : 660) => WorkspaceLayout.rail,
+      _ => WorkspaceLayout.phone,
+    };
 const defaultDesktopPages = [
   WorkspacePage.today,
   WorkspacePage.inbox,

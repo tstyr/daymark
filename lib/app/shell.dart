@@ -33,6 +33,8 @@ class WorkspaceShell extends ConsumerStatefulWidget {
 
 class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   WorkspacePage page = WorkspacePage.today;
+  final _history = <(WorkspacePage, String?, String?)>[];
+  final _scrollPositions = PageStorageBucket();
   String? projectId, selectedTask;
   String? studyDeck;
   bool slim = false, showRight = true, localSearch = false;
@@ -43,7 +45,12 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   void initState() {
     super.initState();
     NativeSurface.quickAdd.addListener(_nativeQuickAdd);
+    NativeSurface.openFocus.addListener(_nativeOpenFocus);
   }
+
+  void _nativeOpenFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) go(WorkspacePage.focus);
+  });
 
   void _nativeQuickAdd() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
@@ -56,6 +63,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   @override
   void dispose() {
     NativeSurface.quickAdd.removeListener(_nativeQuickAdd);
+    NativeSurface.openFocus.removeListener(_nativeOpenFocus);
     find.dispose();
     super.dispose();
   }
@@ -65,12 +73,17 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     Record? project,
     bool keepTask = false,
     String? deck,
+    bool remember = true,
   }) {
     final workspace = ref.read(workspaceProvider);
     if (!pageEnabled(workspace.preferences, target)) return;
     if (target == WorkspacePage.notes) workspace.load([Kind.note]);
     if (target == WorkspacePage.focus) {
       workspace.load([Kind.timerPreset, Kind.ambientPreset]);
+    }
+    if (remember && page != target) {
+      _history.add((page, projectId, studyDeck));
+      if (_history.length > 24) _history.removeAt(0);
     }
     setState(() {
       page = target;
@@ -80,6 +93,33 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
       localSearch = false;
       find.clear();
     });
+  }
+
+  void _back(Workspace workspace) {
+    while (_history.isNotEmpty) {
+      final (previous, project, deck) = _history.removeLast();
+      if (previous != page && pageEnabled(workspace.preferences, previous)) {
+        go(
+          previous,
+          project: project == null ? null : workspace.get(project),
+          deck: deck,
+          remember: false,
+        );
+        return;
+      }
+    }
+    go(WorkspacePage.today, remember: false);
+  }
+
+  void _quickDestination(WorkspacePage target, Workspace workspace) {
+    unawaited(HapticFeedback.selectionClick());
+    if (target == WorkspacePage.calendar) {
+      unawaited(editEvent(context, workspace));
+    } else if (target == WorkspacePage.tasks || target == WorkspacePage.inbox) {
+      unawaited(chooseTask(context, workspace));
+    } else {
+      go(target);
+    }
   }
 
   Future<void> _search() => editor<void>(context, const _Search());
@@ -501,19 +541,26 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final workspace = ref.watch(workspaceProvider);
     final p = context.colors;
     final dimensions = MediaQuery.sizeOf(context);
-    final desktop = kIsWeb || Platform.isWindows;
-    final rail = dimensions.width >= (desktop ? 660 : 1050);
-    final contextPane = rail && showRight && dimensions.width >= 1060;
-    final compact = rail && (slim || dimensions.width < 850);
+    final android = !kIsWeb && Platform.isAndroid;
+    final layout = workspaceLayout(dimensions.width, android: android);
+    final rail = layout != WorkspaceLayout.phone;
+    final contextPane =
+        layout == WorkspaceLayout.contextual &&
+        showRight &&
+        (workspace.modules.enabled(ModuleId.planning) ||
+            workspace.modules.enabled(ModuleId.focus));
+    final compact = rail && (slim || layout == WorkspaceLayout.rail);
+    final desktop = rail || !android;
+    final canAdd =
+        _hasAdd &&
+        (page != WorkspacePage.today ||
+            workspace.modules.enabled(ModuleId.planning));
     final project = projectId == null ? null : workspace.get(projectId!);
     final title = project?.title ?? pageTitle(context, page);
     final date = page == WorkspacePage.today
         ? formattedDate(context, DateTime.now(), full: true)
         : null;
-    final mobile = [
-      for (final entry in defaultPhonePages)
-        if (visibleInNavigation(workspace.preferences, entry)) entry,
-    ];
+    final mobile = phonePages(workspace.preferences);
     final mobileIndex = mobile.contains(page)
         ? mobile.indexOf(page)
         : mobile.length - 1;
@@ -567,7 +614,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
           onPressed: _search,
           icon: const Icon(Icons.search_rounded, size: 22),
         ),
-        if (rail && dimensions.width >= 1060)
+        if (layout == WorkspaceLayout.contextual)
           IconButton(
             tooltip: context.l('右ペインを切り替え', 'Toggle right pane'),
             onPressed: () => setState(() => showRight = !showRight),
@@ -590,7 +637,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
             ),
           )
         : CustomScrollView(
-            key: ValueKey((page, projectId, rail)),
+            key: PageStorageKey((page, projectId, rail)),
             slivers: [
               if (rail)
                 SliverToBoxAdapter(
@@ -686,7 +733,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                                     ],
                                   ),
                                 ),
-                                if (_hasAdd) ...[
+                                if (canAdd) ...[
                                   const SizedBox(width: 12),
                                   _addButton(context, workspace),
                                 ],
@@ -717,11 +764,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                             ),
                           _errorStatus(workspace),
                           _content(workspace, desktop, contextPane),
-                          if (!rail &&
-                              _hasAdd &&
-                              (page != WorkspacePage.today ||
-                                  workspace.modules.enabled(ModuleId.planning)))
-                            const SizedBox(height: 54),
+                          if (!rail && canAdd) const SizedBox(height: 54),
                         ],
                       ),
                     ),
@@ -735,15 +778,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
       child: Focus(
         autofocus: true,
         child: PopScope(
-          canPop: page == WorkspacePage.today,
+          canPop: _history.isEmpty && page == WorkspacePage.today,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && page != WorkspacePage.today) {
-              go(
-                mobile.contains(page)
-                    ? WorkspacePage.today
-                    : WorkspacePage.more,
-              );
-            }
+            if (!didPop) _back(workspace);
           },
           child: Scaffold(
             body: SafeArea(
@@ -754,7 +791,12 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                       children: [
                         _sidebar(workspace, compact),
                         VerticalDivider(width: 1, thickness: 1, color: p.line),
-                        Expanded(child: content),
+                        Expanded(
+                          child: PageStorage(
+                            bucket: _scrollPositions,
+                            child: content,
+                          ),
+                        ),
                         if (contextPane) ...[
                           MouseRegion(
                             cursor: SystemMouseCursors.resizeColumn,
@@ -789,14 +831,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                         ],
                       ],
                     )
-                  : content,
+                  : PageStorage(bucket: _scrollPositions, child: content),
             ),
-            floatingActionButton:
-                !rail &&
-                    workspace.ready &&
-                    _hasAdd &&
-                    (page != WorkspacePage.today ||
-                        workspace.modules.enabled(ModuleId.planning))
+            floatingActionButton: !rail && workspace.ready && canAdd
                 ? FloatingActionButton(
                     elevation: 0,
                     focusElevation: 0,
@@ -827,7 +864,11 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                           destinations: [
                             for (final entry in mobile)
                               NavigationDestination(
-                                icon: Icon(pageIcon(entry)),
+                                icon: GestureDetector(
+                                  onLongPress: () =>
+                                      _quickDestination(entry, workspace),
+                                  child: Icon(pageIcon(entry)),
+                                ),
                                 label: pageTitle(context, entry),
                               ),
                           ],

@@ -18,6 +18,12 @@ class ModuleSettings extends ConsumerWidget {
       ...defaultMorePages,
     }).where((page) => !pageOwner(page).required).toList();
     final hidden = preferences.strings('navigationHidden').toSet();
+    final pinned = preferences.data.containsKey('phoneNavigation')
+        ? preferences.strings('phoneNavigation').toSet()
+        : defaultPhonePages
+              .where(phonePageOptions.contains)
+              .map((page) => page.name)
+              .toSet();
     void move(int index, int destination) {
       final reordered = [...pages];
       reordered.insert(destination, reordered.removeAt(index));
@@ -63,6 +69,30 @@ class ModuleSettings extends ConsumerWidget {
                 title: Text(pageTitle(context, page)),
                 trailing: Wrap(
                   children: [
+                    if (phonePageOptions.contains(page))
+                      IconButton(
+                        tooltip: pinned.contains(page.name)
+                            ? context.l('下部から外す', 'Unpin from bottom bar')
+                            : context.l('下部に置く', 'Pin to bottom bar'),
+                        icon: Icon(
+                          pinned.contains(page.name)
+                              ? Icons.push_pin
+                              : Icons.push_pin_outlined,
+                        ),
+                        onPressed:
+                            pinned.contains(page.name) || pinned.length < 3
+                            ? () {
+                                final next = {...pinned};
+                                if (!next.add(page.name))
+                                  next.remove(page.name);
+                                workspace.save(
+                                  workspace.preferences.change({
+                                    'phoneNavigation': next.toList(),
+                                  }),
+                                );
+                              }
+                            : null,
+                      ),
                     IconButton(
                       tooltip: context.l('上に移動', 'Move up'),
                       icon: const Icon(Icons.keyboard_arrow_up),

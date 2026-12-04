@@ -20,10 +20,22 @@ class NativeSurface {
   final FocusController focus;
   static const channel = MethodChannel('dev.daymark.app/platform');
   static final quickAdd = ValueNotifier<int>(0);
+  static final openFocus = ValueNotifier<int>(0);
   bool _closed = false;
   bool _ja = false, _dark = false;
   String? _device;
   Map<String, Object?>? _last;
+
+  static Future<Map<String, int>> androidColors() async {
+    try {
+      return await channel.invokeMapMethod<String, int>('androidColors') ??
+          const {};
+    } on PlatformException {
+      return const {};
+    } on MissingPluginException {
+      return const {};
+    }
+  }
 
   Future<void> start() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isWindows)) return;
@@ -68,6 +80,10 @@ class NativeSurface {
     if (_closed) return;
     if (action == 'quick') {
       if (workspace.modules.enabled(ModuleId.planning)) quickAdd.value++;
+      return;
+    }
+    if (action == 'openFocus') {
+      if (workspace.modules.enabled(ModuleId.focus)) openFocus.value++;
       return;
     }
     if (['pause', 'resume', 'end'].contains(action)) {

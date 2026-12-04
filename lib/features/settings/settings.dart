@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -111,12 +112,15 @@ class SettingsBody extends ConsumerWidget {
             'system': context.l('システム連動', 'System'),
             'light': context.l('ライト', 'Light'),
             'dark': context.l('ダーク', 'Dark'),
+            'amoled': 'AMOLED',
           }),
           choice(context.l('アクセントカラー', 'Accent color'), 'accent', 'blue', {
             'blue': context.l('ブルー', 'Blue'),
             'indigo': context.l('インディゴ', 'Indigo'),
             'green': context.l('グリーン', 'Green'),
             'gray': context.l('グレー', 'Gray'),
+            if (!kIsWeb && Platform.isAndroid)
+              'device': context.l('端末の配色', 'Device colors'),
           }),
           choice(context.l('言語', 'Language'), 'language', 'system', {
             'system': context.l('システム連動', 'System'),

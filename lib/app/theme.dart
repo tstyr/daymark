@@ -33,23 +33,34 @@ class Palette extends ThemeExtension<Palette> {
       warning,
       danger;
 
-  static Palette mode(bool dark, String accentName) {
-    final accent = switch ((dark, accentName)) {
-      (false, 'indigo') => const Color(0xff5557b6),
-      (true, 'indigo') => const Color(0xffb2b4ff),
-      (false, 'green') => const Color(0xff267353),
-      (true, 'green') => const Color(0xff85cdb0),
-      (false, 'gray') => const Color(0xff4b5567),
-      (true, 'gray') => const Color(0xffcbd0db),
-      (false, _) => const Color(0xff3163ce),
-      (true, _) => const Color(0xff91b2ff),
-    };
+  static Palette mode(
+    bool dark,
+    String accentName, {
+    bool pureBlack = false,
+    Color? systemAccent,
+  }) {
+    final accent =
+        (accentName == 'device' ? systemAccent : null) ??
+        switch ((dark, accentName)) {
+          (false, 'indigo') => const Color(0xff5557b6),
+          (true, 'indigo') => const Color(0xffb2b4ff),
+          (false, 'green') => const Color(0xff267353),
+          (true, 'green') => const Color(0xff85cdb0),
+          (false, 'gray') => const Color(0xff4b5567),
+          (true, 'gray') => const Color(0xffcbd0db),
+          (false, _) => const Color(0xff3163ce),
+          (true, _) => const Color(0xff91b2ff),
+        };
     final ink = dark ? const Color(0xfff2f3f6) : const Color(0xff17191e);
     final surface = dark ? const Color(0xff232529) : Colors.white;
     return Palette(
-      canvas: dark ? const Color(0xff141518) : const Color(0xfff2f3f5),
+      canvas: pureBlack
+          ? Colors.black
+          : (dark ? const Color(0xff141518) : const Color(0xfff2f3f5)),
       surface: surface,
-      sidebar: dark ? const Color(0xff1a1c20) : const Color(0xfff9fafc),
+      sidebar: pureBlack
+          ? Colors.black
+          : (dark ? const Color(0xff1a1c20) : const Color(0xfff9fafc)),
       ink: ink,
       muted: dark ? const Color(0xffa1a5ad) : const Color(0xff666b75),
       line: dark ? const Color(0xff34373c) : const Color(0xffe7e9ed),
@@ -89,16 +100,30 @@ class Palette extends ThemeExtension<Palette> {
   }
 }
 
-ThemeData daymarkTheme(Brightness brightness, String accent) {
+ThemeData daymarkTheme(
+  Brightness brightness,
+  String accent, {
+  bool pureBlack = false,
+  bool android = false,
+  Color? systemAccent,
+}) {
   final dark = brightness == Brightness.dark;
-  final p = Palette.mode(dark, accent);
+  final p = Palette.mode(
+    dark,
+    accent,
+    pureBlack: dark && pureBlack,
+    systemAccent: systemAccent,
+  );
   final scheme =
       ColorScheme.fromSeed(
         seedColor: p.accent,
         brightness: brightness,
       ).copyWith(
         primary: p.accent,
-        onPrimary: dark ? const Color(0xff17294b) : Colors.white,
+        onPrimary:
+            ThemeData.estimateBrightnessForColor(p.accent) == Brightness.light
+            ? const Color(0xff17191e)
+            : Colors.white,
         surface: p.surface,
         onSurface: p.ink,
         onSurfaceVariant: p.muted,
@@ -112,7 +137,7 @@ ThemeData daymarkTheme(Brightness brightness, String accent) {
     colorScheme: scheme,
     useMaterial3: true,
     brightness: brightness,
-    fontFamily: 'Daymark Sans',
+    fontFamily: android ? null : 'Daymark Sans',
     fontFamilyFallback: const ['Meiryo', 'Noto Sans JP', 'Noto Sans CJK JP'],
   );
   return base.copyWith(

@@ -44,12 +44,22 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
   bool _callbackFailed = false;
   bool _browser = false;
   Timer? _browserWait;
+  Map<String, int> _deviceColors = const {};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_start());
+    unawaited(_readDeviceColors());
+  }
+
+  Future<void> _readDeviceColors() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    final palette = await NativeSurface.androidColors();
+    if (mounted && !mapEquals(_deviceColors, palette)) {
+      setState(() => _deviceColors = palette);
+    }
   }
 
   Future<void> _start() async {
@@ -228,6 +238,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_readDeviceColors());
       unawaited(_workspace?.sync());
       unawaited(_focus?.refresh());
     }
@@ -250,7 +261,7 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
     final prefs = _workspace?.preferences;
     final theme = switch (prefs?.string('theme')) {
       'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
+      'dark' || 'amoled' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
     final language = prefs?.string('language') ?? '';
@@ -270,8 +281,23 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
               ? null
               : const Locale('ja')),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: daymarkTheme(Brightness.light, prefs?.string('accent') ?? ''),
-      darkTheme: daymarkTheme(Brightness.dark, prefs?.string('accent') ?? ''),
+      theme: daymarkTheme(
+        Brightness.light,
+        prefs?.string('accent') ?? '',
+        android: !kIsWeb && Platform.isAndroid,
+        systemAccent: _deviceColors['light'] == null
+            ? null
+            : Color(_deviceColors['light']!),
+      ),
+      darkTheme: daymarkTheme(
+        Brightness.dark,
+        prefs?.string('accent') ?? '',
+        pureBlack: prefs?.string('theme') == 'amoled',
+        android: !kIsWeb && Platform.isAndroid,
+        systemAccent: _deviceColors['dark'] == null
+            ? null
+            : Color(_deviceColors['dark']!),
+      ),
       themeMode: theme,
       builder: (context, child) {
         final surface = _surface;
