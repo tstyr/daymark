@@ -10,4 +10,4 @@ Windows packages use application-local Microsoft Visual C++ runtime libraries fr
 
 The vendored Windows secure-storage plugin retains its [upstream license](../third_party/flutter_secure_storage_windows/LICENSE).
 
-The Web build serves Flutter’s default Roboto fallback locally. The [Roboto notice and Apache 2.0 license](../web/fonts/roboto/) ship with the static files. For scripts outside the bundled fonts, self-hosts can add font fallbacks under the same static base.
+The Web build serves Flutter’s default Roboto fallback and Noto Sans Symbols locally. Their [Apache 2.0](../web/fonts/roboto/) and [SIL Open Font License](../web/fonts/notosanssymbols/) notices ship with the static files. For scripts outside the bundled fonts, self-hosts can add font fallbacks under the same static base.

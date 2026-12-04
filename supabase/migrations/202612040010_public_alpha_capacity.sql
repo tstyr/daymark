@@ -20,12 +20,8 @@ create table daymark_private.workspace_usage (
   records integer not null check (records >= 0),
   payload_bytes bigint not null check (payload_bytes >= 0)
 );
-
--- Hold writes until the accounting trigger and its initial totals commit together.
-lock table public.workspace_records in share row exclusive mode;
-insert into daymark_private.workspace_usage(user_id, records, payload_bytes)
-  select user_id, count(*), sum(octet_length(payload::text))
-  from public.workspace_records group by user_id;
+revoke all on daymark_private.workspace_limits, daymark_private.workspace_usage
+  from public, anon, authenticated, service_role;
 
 create function daymark_private.track_workspace_usage()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -74,7 +70,17 @@ begin
 end;
 $$;
 revoke all on function daymark_private.track_workspace_usage() from public;
-create trigger workspace_usage_changed after insert or update or delete
-  on public.workspace_records for each row
-  execute function daymark_private.track_workspace_usage();
+-- Keep the initial totals and accounting trigger atomic in SQL runners
+-- that apply statements individually.
+do $$
+begin
+  lock table public.workspace_records in share row exclusive mode;
+  insert into daymark_private.workspace_usage(user_id, records, payload_bytes)
+    select user_id, count(*), sum(octet_length(payload::text))
+    from public.workspace_records group by user_id;
+  create trigger workspace_usage_changed after insert or update or delete
+    on public.workspace_records for each row
+    execute function daymark_private.track_workspace_usage();
+end;
+$$;
 notify pgrst, 'reload schema';

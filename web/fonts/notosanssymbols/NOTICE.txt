@@ -1,0 +1,6 @@
+Noto Sans Symbols fallback
+Copyright 2022 The Noto Project Authors.
+
+Distributed under the SIL Open Font License, Version 1.1.
+Source: https://fonts.gstatic.com/s/notosanssymbols/v43/rP2up3q65FkAtHfwd-eIS2brbDN6gxP34F9jRRCe4W3gfQ8gb_VFRkzrbQ.woff2
+SHA-256: 08202e258ea583254c036cff46a7077bb5af4f82c41a6c0a6775f6e44d99f1aa

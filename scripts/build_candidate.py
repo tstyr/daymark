@@ -25,6 +25,13 @@ SIGNING = (
     "DAYMARK_ANDROID_KEY_PASSWORD",
 )
 
+LOCAL_BUILD_PATHS = {
+    spelling.lower().encode(encoding)
+    for path in (ROOT, Path.home())
+    for spelling in (str(path), path.as_posix(), path.as_uri())
+    for encoding in ("utf-8", "utf-16-le")
+}
+
 
 def run(command, env=None):
     subprocess.run(command, cwd=ROOT, env=env, check=True)
@@ -84,10 +91,22 @@ def zip_tree(payload, target, folder=""):
                 continue
             if file.is_symlink() or file.name == "daymark.connection.json" or file.suffix in {".pdb", ".jks", ".pem", ".key"}:
                 raise ValueError(f"Unexpected package member: {name.as_posix()}")
+            check_build_path(file.read_bytes(), name.as_posix())
             archive.write(file, folder + name.as_posix())
     with ZipFile(target) as archive:
         if archive.testzip() is not None:
             raise ValueError("Invalid ZIP output")
+
+
+def check_build_path(data, name):
+    lower = data.lower()
+    if any(path in lower for path in LOCAL_BUILD_PATHS):
+        raise ValueError(f"Build path present in distribution member: {name}")
+
+
+def prepare_native_release(flutter):
+    dart = str(Path(flutter).with_name("dart.bat")) if flutter.endswith(".bat") else "dart"
+    run([dart, "run", "scripts/prepare_release.dart"])
 
 
 def copy_notice(destination, version, distribution, signing):
@@ -118,6 +137,7 @@ def package_windows(options, flutter, flags, scratch, output, version, build, pr
     product = "Daymark Demo" if demo else "Daymark"
     upgrade = "e9c98d20-d6a0-44d7-ae5d-4cd5a212a34f" if demo else "7a19ef1d-a096-402b-9611-0d2990a4ec5d"
     shortcut = "00c9cf6a-0a1b-4d13-9012-f115832987a2" if demo else "90fe50bc-d4ae-400f-bc07-fb28f1b10922"
+    msi = output / f"{prefix}-Windows-x64.msi"
     run([
         options.wix, "build", "-arch", "x64", "-pdbtype", "none",
         "-d", f"BuildRoot={payload}",
@@ -126,8 +146,9 @@ def package_windows(options, flutter, flags, scratch, output, version, build, pr
         "-d", f"ProductUpgradeCode={upgrade}",
         "-d", f"ShortcutComponentCode={shortcut}",
         "-d", "ProductId=" + options.distribution,
-        "packaging/Daymark.wxs", "-o", str(output / f"{prefix}-Windows-x64.msi"),
+        "packaging/Daymark.wxs", "-o", str(msi),
     ])
+    check_build_path(msi.read_bytes(), msi.name)
 
 
 def package_android(options, flutter, flags, output, scratch, prefix):
@@ -140,8 +161,11 @@ def package_android(options, flutter, flags, output, scratch, prefix):
     if options.aab and not options.android_signed:
         raise ValueError("Only a signed Android App Bundle is a release candidate")
     env["DAYMARK_ANDROID_DEMO"] = "true" if options.distribution == "demo" else "false"
-    # Let Flutter regenerate the Android registrant for release, omitting dev plugins.
-    flags = [flag for flag in flags if flag != "--no-pub"]
+    # Regenerate the registrant for release, then keep the package URI mapping
+    # used by the AOT compiler when compiling that generated Dart code.
+    setup = [flag for flag in flags if flag != "--no-pub"]
+    run([flutter, "build", "apk", *setup, "--config-only", "--target-platform=android-arm64"], env)
+    prepare_native_release(flutter)
     # The Flutter Android plugin writes its APK under the project build directory.
     command = [flutter, "build", "apk", *flags, "--target-platform=android-arm64",
                "--split-per-abi", f"--split-debug-info={scratch / 'symbols'}"]
@@ -159,6 +183,9 @@ def package_android(options, flutter, flags, output, scratch, prefix):
             raise ValueError("Invalid ARM64 release APK")
         if any(name.startswith("lib/") and not name.startswith("lib/arm64-v8a/") for name in names):
             raise ValueError("Unexpected APK architecture")
+        for member in archive.infolist():
+            if not member.is_dir():
+                check_build_path(archive.read(member), member.filename)
     if options.apksigner is None:
         raise ValueError("Use --apksigner from Android build-tools to verify the APK")
     signature = subprocess.run([options.apksigner, "verify", str(source)], capture_output=True)
@@ -168,7 +195,12 @@ def package_android(options, flutter, flags, output, scratch, prefix):
     shutil.copyfile(source, output / f"{prefix}-Android-arm64{suffix}.apk")
     if options.aab:
         run([flutter, "build", "appbundle", *flags, "--target-platform=android-arm64", f"--split-debug-info={scratch / 'symbols'}"], env)
-        shutil.copyfile(ROOT / "build/app/outputs/bundle/release/app-release.aab", output / f"{prefix}-Android-arm64.aab")
+        bundle = ROOT / "build/app/outputs/bundle/release/app-release.aab"
+        with ZipFile(bundle) as archive:
+            for member in archive.infolist():
+                if not member.is_dir():
+                    check_build_path(archive.read(member), member.filename)
+        shutil.copyfile(bundle, output / f"{prefix}-Android-arm64.aab")
     return "Signed with the configured Android release key." if options.android_signed else "Unsigned ARM64 APK for engineering review. Android cannot install it."
 
 
@@ -217,8 +249,7 @@ def main():
         if options.distribution == "official":
             flags += [official_defines(scratch / "official.json", options)]
         if options.platform == "windows":
-            dart = str(Path(flutter).with_name("dart.bat")) if flutter.endswith(".bat") else "dart"
-            run([dart, "run", "scripts/prepare_release.dart"])
+            prepare_native_release(flutter)
             package_windows(options, flutter, flags, scratch, output, version, build, prefix)
             signing = "The Daymark executable and MSI are unsigned."
         elif options.platform == "android":
