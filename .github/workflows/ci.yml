@@ -30,6 +30,12 @@ jobs:
   android-and-web:
     runs-on: ubuntu-24.04
     steps:
+      - name: Make room for the Android SDK
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          sudo rm -rf -- /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc /usr/local/share/boost
+          df -h /
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
@@ -38,7 +44,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build apk --debug --no-pub
+      - run: flutter build apk --debug --no-pub --target-platform android-arm64
       - run: flutter build web --release --no-pub --no-web-resources-cdn
 
   backend:
