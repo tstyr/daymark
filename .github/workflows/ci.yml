@@ -27,7 +27,7 @@ jobs:
       - run: dart run scripts/prepare_release.dart
       - run: flutter build windows --release --no-pub --split-debug-info=build/windows-symbols
 
-  android-and-web:
+  android:
     runs-on: ubuntu-24.04
     steps:
       - name: Make room for the Android SDK
@@ -45,6 +45,18 @@ jobs:
           channel: stable
       - run: flutter pub get --enforce-lockfile
       - run: flutter build apk --release --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
       - run: flutter build web --release --no-pub --no-web-resources-cdn --pwa-strategy=none
 
   backend:

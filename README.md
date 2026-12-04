@@ -25,7 +25,7 @@ The demo uses sample data and needs neither a Google account nor a server. Publi
 
 ## AI-assisted study imports
 
-Generate a prompt in Study and use it with an AI service of your choice. Paste the output or import JSON, CSV or TSV, then review the cards before adding them. Daymark sends no material to an AI provider. [Import formats and examples](docs/study-import.md)
+Generate a prompt in Study and use it with an AI service of your choice. You can give that service a worksheet image or PDF you have permission to use and ask it for Daymark Study JSON. Paste the output or import JSON, CSV or TSV, then review the cards before adding them. Daymark does not analyze images or send materials to an AI provider. [Import formats and examples](docs/study-import.md)
 
 ## Install or run from source
 
