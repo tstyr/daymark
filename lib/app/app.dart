@@ -235,8 +235,9 @@ class _DaymarkAppState extends State<DaymarkApp> with WidgetsBindingObserver {
       _callbackFailed = false;
     });
     try {
-      if (_client != null && _selfHostedClient != selfHosted)
+      if (_client != null && _selfHostedClient != selfHosted) {
         await _stopCloud();
+      }
       try {
         await (await _deviceStore()).write(
           _modeKey,

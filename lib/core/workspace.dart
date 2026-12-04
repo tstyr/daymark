@@ -807,8 +807,9 @@ class Workspace extends ChangeNotifier {
     if (!local || localConflict) return;
     await _serializeLocal(() async {
       if (_localRevision < 0) await _readLocal(force: true);
-      if (!_disposed && _localUnsaved.isNotEmpty)
+      if (!_disposed && _localUnsaved.isNotEmpty) {
         await _commitLocal(localEpoch, _localUnsaved);
+      }
     });
   }
 

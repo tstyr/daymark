@@ -47,8 +47,9 @@ class IndexedLocalDatabase implements LocalDatabase {
 
   static Object? _value(JSAny? value) {
     if (value == null) return null;
-    if (value.isA<JSUint8Array>())
+    if (value.isA<JSUint8Array>()) {
       return Uint8List.fromList((value as JSUint8Array).toDart);
+    }
     return (value as JSString).toDart;
   }
 
@@ -86,8 +87,9 @@ class IndexedLocalDatabase implements LocalDatabase {
     final result = _done(transaction, () {
       if (rangeKeys != null && rangeValues != null) {
         for (var i = 0; i < rangeKeys!.length; i++) {
-          if (rangeValues![i] case final Object value)
+          if (rangeValues![i] case final Object value) {
             values[rangeKeys![i]] = value;
+          }
         }
       }
       final epoch = values.remove(localEpochKey) as String?;
@@ -136,8 +138,9 @@ class IndexedLocalDatabase implements LocalDatabase {
       _when(store.get(key.toJS), (raw) {
         final current = _value(raw);
         if (key == localRevisionKey) revision = localRevision(current);
-        if (expected.containsKey(key) && current != expected[key])
+        if (expected.containsKey(key) && current != expected[key]) {
           conflict = true;
+        }
         if (--pending != 0 || conflict) return;
         try {
           if (clearWorkspace) {
@@ -179,8 +182,9 @@ class IndexedLocalDatabase implements LocalDatabase {
       _when(request, (raw) {
         if (raw == null) return;
         final cursor = raw as web.IDBCursorWithValue;
-        if (_value(cursor.value) case final Object value)
+        if (_value(cursor.value) case final Object value) {
           bytes += localValueBytes(value);
+        }
         cursor.continue_();
       });
     }

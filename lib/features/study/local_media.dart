@@ -35,8 +35,9 @@ class StudyMediaStore {
   Future<Uint8List?> get(String card, String kind) async {
     try {
       await _writes;
-      if (workspace.local)
+      if (workspace.local) {
         return await workspace.localStorage!.media(card, kind);
+      }
       final value = (await _read())['$card:$kind'];
       return value == null ? null : base64Decode(value);
     } catch (_) {
