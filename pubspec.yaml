@@ -1,7 +1,7 @@
 name: daymark
 description: A self-hostable planner and focus workspace for Windows, Android and web.
 publish_to: none
-version: 0.1.11+12
+version: 0.2.0+13
 environment:
   sdk: '>=3.12.0 <4.0.0'
 dependencies:
@@ -23,6 +23,9 @@ dependencies:
   # Keep the stable platform implementations that use the Android SDK directly.
   path_provider_android: 2.2.23
   shared_preferences_android: 2.4.28
+  file_picker: 13.4.1
+  desktop_drop: ^0.8.0
+  flutter_math_fork: ^0.7.4
 dependency_overrides:
   flutter_secure_storage_windows:
     path: third_party/flutter_secure_storage_windows
@@ -41,3 +44,4 @@ flutter:
   assets:
     - assets/audio/
     - assets/fonts/OFL.txt
+    - docs/study-import.schema.json

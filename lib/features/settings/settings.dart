@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:url_launcher/url_launcher.dart';
-
 import '../../app/theme.dart';
 import '../../core/config.dart';
 import '../../core/native_surface.dart';
@@ -16,7 +13,6 @@ import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import '../focus/focus_view.dart';
 import '../today/today.dart';
-import 'classroom_browser_setting.dart';
 import 'google_record.dart';
 
 class SettingsBody extends ConsumerWidget {
@@ -222,15 +218,6 @@ class SettingsBody extends ConsumerWidget {
             ),
             _GoogleSetting(workspace, 'calendar', 'Google Calendar'),
             _GoogleSetting(workspace, 'tasks', 'Google Tasks'),
-            if (kIsWeb) ...[
-              _GoogleSetting(workspace, 'classroom', 'Google Classroom'),
-              ClassroomBrowserSetting(workspace),
-              _GoogleSetting(
-                workspace,
-                'classroom-files',
-                context.l('Classroom の PDF 閲覧', 'Classroom PDF preview'),
-              ),
-            ],
             ListTile(
               leading: const Icon(Icons.logout_rounded),
               title: Text(context.l('ログアウト', 'Sign out')),
@@ -427,7 +414,6 @@ class _GoogleSetting extends StatefulWidget {
 class _GoogleSettingState extends State<_GoogleSetting>
     with WidgetsBindingObserver {
   bool linked = false, busy = true, error = false;
-  bool needsClassroom = false;
   int conflicts = 0;
   Future<dynamic> request(String endpoint) async =>
       (await widget.workspace.client!.functions.invoke(
@@ -464,9 +450,8 @@ class _GoogleSettingState extends State<_GoogleSetting>
           conflicts = (reply['conflicts'] as num?)?.toInt() ?? 0;
           busy = false;
           error = false;
-          needsClassroom = false;
         });
-        if (firstSync && widget.service != 'classroom-files') {
+        if (firstSync) {
           unawaited(widget.workspace.syncGoogleSoon(widget.service));
         }
       }
@@ -488,7 +473,6 @@ class _GoogleSettingState extends State<_GoogleSetting>
     setState(() {
       busy = true;
       error = false;
-      needsClassroom = false;
     });
     try {
       final response = await request(command) as Map;
@@ -509,15 +493,11 @@ class _GoogleSettingState extends State<_GoogleSetting>
         await widget.workspace.sync();
       }
       if (mounted) await status();
-    } catch (failure) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           busy = false;
           error = true;
-          needsClassroom =
-              widget.service == 'classroom-files' &&
-              failure is FunctionException &&
-              failure.status == 428;
         });
       }
     }
@@ -592,12 +572,7 @@ class _GoogleSettingState extends State<_GoogleSetting>
   Widget build(BuildContext context) => ListTile(
     title: Text(widget.title),
     subtitle: Text(
-      needsClassroom
-          ? context.l(
-              '先に Google Classroom を連携してください',
-              'Connect Google Classroom first',
-            )
-          : error
+      error
           ? context.l('連携を確認できません', 'Connection unavailable')
           : busy
           ? context.l('確認中', 'Checking')
@@ -605,13 +580,6 @@ class _GoogleSettingState extends State<_GoogleSetting>
           ? context.l('同期競合 $conflicts 件', '$conflicts sync conflicts')
           : linked
           ? context.l('接続済み', 'Connected')
-          : widget.service == 'classroom-files'
-          ? context.l('添付 PDF を Daymark 内で開く', 'Open attached PDFs in Daymark')
-          : widget.service == 'classroom'
-          ? context.l(
-              '授業で使う Google アカウントを選択',
-              'Choose the Google account you use for class',
-            )
           : context.l('未接続', 'Disconnected'),
     ),
     trailing: busy
@@ -624,11 +592,10 @@ class _GoogleSettingState extends State<_GoogleSetting>
         ? PopupMenuButton<String>(
             onSelected: run,
             itemBuilder: (context) => [
-              if (widget.service != 'classroom-files')
-                PopupMenuItem(
-                  value: 'sync',
-                  child: Text(context.l('同期する', 'Sync')),
-                ),
+              PopupMenuItem(
+                value: 'sync',
+                child: Text(context.l('同期する', 'Sync')),
+              ),
               if (conflicts != 0)
                 PopupMenuItem(
                   value: 'conflicts',
@@ -656,7 +623,10 @@ class _Export extends StatefulWidget {
 }
 
 class _ExportState extends State<_Export> {
-  late final Future<List<Record>> rows = widget.workspace.exportRows();
+  late final Future<List<Record>> rows = widget.workspace.exportRows().then(
+    (records) =>
+        records.where((row) => !row.kind.name.startsWith('study')).toList(),
+  );
 
   String csv(String text) {
     final clean = RegExp(r'^[\s]*[=+@-]').hasMatch(text) ? "'$text" : text;
@@ -694,6 +664,13 @@ class _ExportState extends State<_Export> {
             SectionLabel(
               context.l('${widget.format} エクスポート', 'Export ${widget.format}'),
             ),
+            if (widget.workspace.rows(Kind.studyDeck).isNotEmpty)
+              Text(
+                context.l(
+                  '単語帳は暗記画面から書き出せます。',
+                  'Export decks from the Study screen.',
+                ),
+              ),
             if (snapshot.hasError)
               Text(
                 context.l('すべてのデータを取得できませんでした', 'Could not fetch all records'),
@@ -762,6 +739,7 @@ class _ImportState extends State<_Import> {
           .where(
             (row) =>
                 !row.deleted &&
+                !row.kind.name.startsWith('study') &&
                 row.kind != Kind.preference &&
                 row.kind != Kind.habitLog,
           )
@@ -807,6 +785,7 @@ class _ImportState extends State<_Import> {
           (key, _) =>
               key.startsWith('external') ||
               key.startsWith('google') ||
+              key.startsWith('study') ||
               ['calendarName', 'readOnly', 'parentId'].contains(key),
         );
       for (final field in ['projectId', 'taskId']) {

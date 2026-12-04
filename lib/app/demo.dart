@@ -8,6 +8,13 @@ List<Record> demoRecords(BuildContext context) {
   final today = dayKey(now);
   final yesterday = dayKey(shiftDay(now, -1));
   final tomorrow = dayKey(shiftDay(now, 1));
+  final cards = Record.create(Kind.studyDeck, {
+    'title': context.l('英単語サンプル', 'Sample vocabulary'),
+    'subject': context.l('英語', 'English'),
+    'exam': dayKey(shiftDay(now, 6)),
+    'dailyNew': 20,
+    'dailyReview': 100,
+  });
   final study = Record.create(Kind.project, {
     'title': context.l('学習', 'Study'),
     'color': 0xff3569d9,
@@ -62,6 +69,21 @@ List<Record> demoRecords(BuildContext context) {
   });
 
   return [
+    cards,
+    for (final (i, (front, back)) in const [
+      ('orbit', '軌道'),
+      ('estimate', '見積もる'),
+      ('observe', '観察する'),
+      ('compare', '比較する'),
+    ].indexed)
+      Record.create(Kind.studyCard, {
+        'title': front,
+        'front': front,
+        'back': back,
+        'type': 'basic',
+        'position': i,
+        'studyDeckId': cards.id,
+      }),
     study,
     personal,
     work,

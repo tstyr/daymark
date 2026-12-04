@@ -8,37 +8,14 @@ import '../../app/theme.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
-import '../settings/classroom_assignment.dart';
 import '../settings/google_record.dart';
+import '../study/study_data.dart';
+import '../study/study_plan.dart';
 import '../tasks/tasks.dart';
 
 DateTime? eventDate(Record event, String field) {
   if (!event.flag('allDay')) return event.time(field);
   return DateTime.tryParse(event.string(field).split('T').first);
-}
-
-Iterable<Record> classroomDeadlines(Iterable<Record> tasks) sync* {
-  for (final task in tasks) {
-    if (!isClassroomTask(task) && !task.flag('showClassroomDeadline')) continue;
-    final timed = task.time('due');
-    final date = timed ?? task.time('date');
-    if (date == null) continue;
-    yield Record(task.id, Kind.event, {
-      'title': task.title,
-      'details': task.string('details'),
-      'calendarName': 'Google Classroom',
-      'classroomTaskId': task.id,
-      'readOnly': true,
-      'allDay': timed == null,
-      'start': timed == null ? dayKey(date) : timed.toUtc().toIso8601String(),
-      'end': timed == null
-          ? dayKey(shiftDay(date, 1))
-          : timed
-                .add(const Duration(milliseconds: 1))
-                .toUtc()
-                .toIso8601String(),
-    });
-  }
 }
 
 List<Record> eventsFor(Iterable<Record> source, DateTime day) {
@@ -97,13 +74,6 @@ Future<void> editEvent(
   Record? event,
   Record? task,
 }) {
-  if (event?.string('classroomTaskId').isNotEmpty == true) {
-    final classroomTask = workspace.get(event!.id);
-    if (classroomTask != null && !classroomTask.deleted) {
-      return chooseTask(context, workspace, task: classroomTask);
-    }
-    return Future.value();
-  }
   final record = event == null ? null : workspace.get(event.id);
   return editor<void>(
     context,
@@ -122,6 +92,10 @@ Future<void> moveCalendarRecord(
   Record item,
   DateTime date,
 ) async {
+  if (item.string('studyCalendarRole') == 'plan') {
+    await moveStudyPlanDay(workspace, item, date);
+    return;
+  }
   if (item.kind == Kind.task) {
     final existing = workspace
         .rows(Kind.event)
@@ -138,7 +112,6 @@ Future<void> moveCalendarRecord(
   }
   final event = workspace.get(item.id);
   if (event == null ||
-      item.string('classroomTaskId').isNotEmpty ||
       event.flag('readOnly') ||
       event.string('externalId').isNotEmpty) {
     return;
@@ -181,13 +154,14 @@ class EventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final finish = eventDate(event, 'end');
     final start = eventDate(event, 'start');
-    final classroom = event.string('classroomTaskId').isNotEmpty;
-    final range = classroom
-        ? [
-            context.l('Classroom の締切', 'Classroom deadline'),
-            if (start != null && !event.flag('allDay'))
-              TimeOfDay.fromDateTime(start).format(context),
-          ].join(' · ')
+    final studyRole = event.string('studyCalendarRole');
+    final range = studyRole == 'exam'
+        ? context.l('試験日', 'Exam')
+        : studyRole.isNotEmpty
+        ? context.l(
+            '新規 ${event.number('studyNew')} · 復習 ${event.number('studyReviews')}',
+            '${event.number('studyNew')} new · ${event.number('studyReviews')} reviews',
+          )
         : event.flag('allDay')
         ? context.l('終日', 'All day')
         : start == null
@@ -244,7 +218,7 @@ class EventRow extends StatelessWidget {
             ),
             if (event.flag('readOnly'))
               Icon(
-                classroom ? Icons.school_outlined : Icons.lock_outline_rounded,
+                Icons.lock_outline_rounded,
                 size: 15,
                 color: context.colors.muted,
               ),
@@ -258,8 +232,9 @@ class EventRow extends StatelessWidget {
 enum CalendarView { day, week, month, agenda }
 
 class CalendarBody extends ConsumerStatefulWidget {
-  const CalendarBody({super.key, this.query = ''});
+  const CalendarBody({super.key, this.query = '', this.openStudy});
   final String query;
+  final void Function(String)? openStudy;
   @override
   ConsumerState<CalendarBody> createState() => _CalendarBodyState();
 }
@@ -287,7 +262,7 @@ class _CalendarBodyState extends ConsumerState<CalendarBody> {
     final workspace = ref.watch(workspaceProvider);
     final all = [
       ...workspace.rows(Kind.event),
-      ...classroomDeadlines(workspace.rows(Kind.task, archived: true)),
+      ...studyCalendar(StudyLibrary(workspace), DateTime.now()),
     ];
     final calendars = all
         .map((event) => event.string('calendarName'))
@@ -472,11 +447,23 @@ class _CalendarBodyState extends ConsumerState<CalendarBody> {
                                   ),
                                   child: EventRow(
                                     event,
-                                    onOpen: () => editEvent(
-                                      context,
-                                      workspace,
-                                      event: event,
-                                    ),
+                                    onOpen: () {
+                                      if (event
+                                          .string('studyCalendarRole')
+                                          .isNotEmpty) {
+                                        widget.openStudy?.call(
+                                          event.string('studyDeckId'),
+                                        );
+                                      } else {
+                                        unawaited(
+                                          editEvent(
+                                            context,
+                                            workspace,
+                                            event: event,
+                                          ),
+                                        );
+                                      }
+                                    },
                                   ),
                                 ),
                             ]),

@@ -4,4 +4,6 @@ The Daymark mark appears in the app and the Windows, Android and web icon assets
 
 Daymark uses Noto Sans JP under the SIL Open Font License. The source font and its license are available from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosansjp). The bundled copy of the license is in `assets/fonts/OFL.txt`. Flutter provides Material icons under their upstream license. The app’s open-source license screen lists Flutter package notices.
 
+Study uses [file_picker](https://pub.dev/packages/file_picker) under MIT, and [desktop_drop](https://pub.dev/packages/desktop_drop) and [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) under Apache-2.0. These packages provide file dialogs, desktop drop support and local typesetting respectively.
+
 Windows packages use application-local Microsoft Visual C++ runtime libraries from the Visual Studio redistributable directory. [Flutter Windows distribution](https://docs.flutter.dev/platform-integration/windows/building#building-your-own-zip-file-for-windows)

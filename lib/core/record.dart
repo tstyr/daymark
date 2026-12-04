@@ -15,6 +15,12 @@ enum Kind {
   note,
   timerPreset,
   ambientPreset,
+  studyDeck,
+  studyCard,
+  studyCardState,
+  studyReview,
+  studySession,
+  studyPlan,
 }
 
 class Record {

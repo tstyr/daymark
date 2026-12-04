@@ -10,11 +10,6 @@ import {
   StatusError,
   synchronize,
 } from "./provider.ts";
-import { classroomPdf, importClassroom } from "./classroom.ts";
-import {
-  extensionOrigin,
-  normalizeBrowserAssignments,
-} from "./browser_classroom.ts";
 
 function setting(name: string) {
   const value = Deno.env.get(name);
@@ -81,15 +76,8 @@ async function db(
   service: Service | null,
   data: Row = {},
 ) {
-  const browser = action.startsWith("browser:");
-  const rpc = browser
-    ? "daymark_classroom_browser"
-    : action.startsWith("exports:")
+  const rpc = action.startsWith("exports:")
     ? "daymark_google_exports"
-    : action.startsWith("account:")
-    ? "daymark_classroom_account"
-    : service === "classroom" || service === "classroom-files"
-    ? "daymark_google_classroom"
     : "daymark_google_edge";
   return json(
     await fetch(`${base()}/rest/v1/rpc/${rpc}`, {
@@ -98,7 +86,7 @@ async function db(
       body: JSON.stringify({
         p_action: action.includes(":") ? action.split(":")[1] : action,
         p_owner: owner,
-        ...(browser ? {} : { p_service: service }),
+        p_service: service,
         p_data: data,
       }),
       signal: AbortSignal.timeout(12_000),
@@ -254,31 +242,16 @@ async function callback(url: URL) {
   const subjectHash = account.sub ? await digest(account.sub) : null;
   if (
     !subjectHash ||
-    (expectedSubject !== "any" && subjectHash !== expectedSubject)
+    subjectHash !== expectedSubject
   ) {
     return plain(
-      state.service === "classroom-files"
-        ? "Choose the Google account connected to Classroom.\nClassroom と連携した Google アカウントを選択してください。"
-        : "Choose the Google account used to sign in to Daymark.\nDaymark にログインした Google アカウントを選択してください。",
+      "Choose the Google account used to sign in to Daymark.\nDaymark にログインした Google アカウントを選択してください。",
       403,
     );
   }
   const { scope: _scope, ...onlyTokens } = tokens;
   const sealed = await seal(state.user_id, state.service, onlyTokens);
-  if (state.service === "classroom" || state.service === "classroom-files") {
-    const stored = await db("account:store", state.user_id, state.service, {
-      sealed,
-      subjectHash,
-    }) as { status: string };
-    if (stored.status !== "ok") {
-      return plain(
-        "Reconnect Classroom before enabling PDF preview.\nClassroom の連携を確認し、PDF 閲覧をもう一度連携してください。",
-        403,
-      );
-    }
-  } else {
-    await db("store", state.user_id, state.service, { sealed });
-  }
+  await db("store", state.user_id, state.service, { sealed });
   const origin = webOrigin(returnTo ?? null);
   if (origin) {
     return new Response(null, {
@@ -292,14 +265,6 @@ async function callback(url: URL) {
 }
 
 async function disconnect(owner: string, service: Service) {
-  if (service === "classroom") {
-    await db("account:disconnect", owner, service);
-    return;
-  }
-  if (service === "classroom-files") {
-    await db("disconnect", owner, service);
-    return;
-  }
   const grant = await db("credential", owner, service) as
     | { sealed?: string }
     | null;
@@ -317,7 +282,7 @@ async function disconnect(owner: string, service: Service) {
 
 async function sync(
   owner: string,
-  service: Exclude<Service, "classroom-files">,
+  service: Service,
 ) {
   const grant = await db("acquire", owner, service) as {
     status: string;
@@ -349,9 +314,7 @@ async function sync(
     }
     const save = (action: string, data?: Row) =>
       db(action, owner, service, { ...data, lease: grant.lease });
-    if (service === "classroom") {
-      await importClassroom(tokens.access_token, save);
-    } else await synchronize(service, tokens.access_token, save);
+    await synchronize(service, tokens.access_token, save);
     ok = true;
     return { synchronized: true };
   } catch (error) {
@@ -368,41 +331,6 @@ async function sync(
   }
 }
 
-async function preview(owner: string, { localId, file }: Row) {
-  if (
-    typeof localId !== "string" ||
-    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(localId) ||
-    typeof file !== "string" || !/^[\w-]{1,200}$/.test(file)
-  ) {
-    throw new StatusError(400);
-  }
-  const service = "classroom-files";
-  const grant = await db("account:file-access", owner, service, {
-    localId,
-    file,
-  }) as { status: string; sealed?: string };
-  if (grant.status === "missing") throw new StatusError(404);
-  if (!grant.sealed) throw new StatusError(428);
-  let tokens = await unseal(owner, service, grant.sealed);
-  if (tokens.expire_at <= Date.now() + 60_000) {
-    const { client_id, client_secret } = oauthConfig();
-    try {
-      tokens = await getToken({
-        client_id,
-        client_secret,
-        grant_type: "refresh_token",
-        refresh_token: tokens.refresh_token,
-      }, tokens.refresh_token);
-    } catch (error) {
-      if (error instanceof StatusError && [400, 401].includes(error.status)) {
-        throw new StatusError(428);
-      }
-      throw error;
-    }
-  }
-  return await classroomPdf(file, tokens.access_token);
-}
-
 async function handle(request: Request, origin: string | null) {
   const url = new URL(request.url);
   const route = url.pathname.replace(/^\/(?:functions\/v1\/)?google\//, "");
@@ -410,31 +338,26 @@ async function handle(request: Request, origin: string | null) {
     if (route === "callback" && request.method === "GET") {
       return await callback(url);
     }
-    if (request.method !== "POST") return reply({ error: "method" }, 405);
-    if (route === "browser-import") {
-      const token = /^Bearer ([\w-]{43})$/.exec(
-        request.headers.get("authorization") ?? "",
-      )?.[1];
-      if (!token) throw new StatusError(401);
-      const body = await request.text();
-      if (new TextEncoder().encode(body).length > 56 * 1024) {
-        throw new StatusError(413);
-      }
-      const input = JSON.parse(body) as { items?: unknown } | null;
-      const items = await normalizeBrowserAssignments(input?.items);
-      const result = await db("browser:ingest", null, null, {
-        digest: await digest(token),
-        items,
-      }) as { status: string };
-      if (result.status === "unauthorized") throw new StatusError(401);
-      if (result.status === "rate") throw new StatusError(429);
-      return reply(result);
+    if (
+      ![
+        "status",
+        "conflicts",
+        "targets",
+        "queue",
+        "resolve",
+        "start",
+        "sync",
+        "disconnect",
+        "delete-account",
+      ].includes(route)
+    ) {
+      return reply({ error: "route" }, 404);
     }
+    if (request.method !== "POST") return reply({ error: "method" }, 405);
     const { owner, googleSubject } = await identity(
       request.headers.get("authorization"),
     );
     if (route === "delete-account") {
-      await disconnect(owner, "classroom");
       await disconnect(owner, "calendar");
       await disconnect(owner, "tasks");
       await json(
@@ -453,39 +376,18 @@ async function handle(request: Request, origin: string | null) {
     if (raw.length > 1024) throw new StatusError(400);
     const input = JSON.parse(raw) as Record<string, unknown> | null;
     if (!input || typeof input !== "object") throw new StatusError(400);
-    if (route === "browser-pair") {
-      if (input.action === "status" || input.action === "revoke") {
-        return reply(await db("browser:" + input.action, owner, null));
-      }
-      if (input.action !== "issue") throw new StatusError(400);
-      const code = randomValue();
-      await db("browser:issue", owner, null, { digest: await digest(code) });
-      return reply({ code });
-    }
     const { service } = input;
-    if (
-      service !== "calendar" && service !== "tasks" &&
-      service !== "classroom" && service !== "classroom-files"
-    ) {
+    if (service !== "calendar" && service !== "tasks") {
       throw new StatusError(400);
     }
     switch (route) {
       case "status":
         return reply(await db("status", owner, service));
-      case "attachment":
-        if (service !== "classroom-files") throw new StatusError(400);
-        return await preview(owner, input);
       case "conflicts":
-        if (service === "classroom" || service === "classroom-files") {
-          throw new StatusError(400);
-        }
         return reply(await db("exports:conflicts", owner, service));
       case "targets":
       case "queue":
       case "resolve": {
-        if (service === "classroom" || service === "classroom-files") {
-          throw new StatusError(400);
-        }
         const { localId, collection, choice } = input;
         if (
           typeof localId !== "string" ||
@@ -503,28 +405,6 @@ async function handle(request: Request, origin: string | null) {
         if (route === "resolve" && choice !== "local" && choice !== "remote") {
           throw new StatusError(400);
         }
-        if (route === "queue" && service === "tasks") {
-          const query = new URLSearchParams({
-            user_id: `eq.${owner}`,
-            id: `eq.${localId}`,
-            "payload->>classroomCourse": "not.is.null",
-            select: "id",
-            limit: "1",
-          });
-          const imports = await json(
-            await fetch(
-              `${base()}/rest/v1/workspace_records?${query}`,
-              {
-                headers: {
-                  apikey: setting("SUPABASE_ANON_KEY"),
-                  authorization: request.headers.get("authorization")!,
-                },
-                signal: AbortSignal.timeout(8_000),
-              },
-            ),
-          ) as Row[];
-          if (imports.length) return reply({ status: "unsupported" });
-        }
         return reply(
           await db("exports:" + route, owner, service, {
             localId,
@@ -534,21 +414,10 @@ async function handle(request: Request, origin: string | null) {
         );
       }
       case "start": {
-        let expectedSubject = "any";
-        let loginHint: string | undefined;
-        if (service === "classroom-files") {
-          const classroom = await db("credential", owner, "classroom") as {
-            classroom_subject_hash?: string;
-          } | null;
-          if (!classroom?.classroom_subject_hash) throw new StatusError(428);
-          expectedSubject = classroom.classroom_subject_hash;
-        } else if (service !== "classroom") {
-          if (!googleSubject || googleSubject.length > 255) {
-            throw new StatusError(403);
-          }
-          expectedSubject = await digest(googleSubject);
-          loginHint = googleSubject;
+        if (!googleSubject || googleSubject.length > 255) {
+          throw new StatusError(403);
         }
+        const expectedSubject = await digest(googleSubject);
         const { client_id, redirect_uri } = oauthConfig();
         const state = randomValue();
         const verifier = randomValue();
@@ -568,14 +437,13 @@ async function handle(request: Request, origin: string | null) {
           access_type: "offline",
           prompt: "consent select_account",
           scope: ["openid", ...authScopes[service]].join(" "),
-          ...(loginHint ? { login_hint: loginHint } : {}),
+          login_hint: googleSubject,
           code_challenge: await digest(verifier),
           code_challenge_method: "S256",
         }).toString();
         return reply({ url: authorization.toString() });
       }
       case "sync":
-        if (service === "classroom-files") throw new StatusError(400);
         return reply(await sync(owner, service));
       case "disconnect":
         await disconnect(owner, service);
@@ -598,12 +466,7 @@ async function handle(request: Request, origin: string | null) {
 
 export async function googleRequest(request: Request) {
   const source = request.headers.get("origin");
-  const importer = /^\/(?:functions\/v1\/)?google\/browser-import$/.test(
-    new URL(request.url).pathname,
-  );
-  const origin = importer
-    ? (source === extensionOrigin ? source : null)
-    : webOrigin(source);
+  const origin = webOrigin(source);
   if (source && !origin) return reply({ error: "origin" }, 403);
   if (request.method === "OPTIONS" && origin) {
     return new Response(null, {

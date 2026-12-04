@@ -26,6 +26,15 @@ class Mutation {
   final int base;
   final String operation;
 
+  Map<String, dynamic> get request => {
+    'id': record.id,
+    'kind': record.kind.name,
+    'payload': record.data,
+    'expected': base,
+    'deleted': record.deleted,
+    'operation': operation,
+  };
+
   Map<String, dynamic> toJson() => {
     'row': record.toJson(),
     'base': base,
@@ -54,12 +63,19 @@ class Workspace extends ChangeNotifier {
     Kind.habit,
     Kind.habitLog,
     Kind.deadline,
+    Kind.studyDeck,
+    Kind.studyCard,
+    Kind.studyCardState,
+    Kind.studyReview,
+    Kind.studySession,
+    Kind.studyPlan,
   };
   RealtimeChannel? _channel;
   Future<void> _stored = Future.value();
   Timer? _refresh;
   Timer? _poll;
   Duration _retry = const Duration(seconds: 2);
+  DateTime? _studyReviewsThrough;
   bool _disposed = false;
   bool _working = false;
   bool _dirty = false;
@@ -100,6 +116,9 @@ class Workspace extends ChangeNotifier {
         if (_disposed) return;
         if (raw != null) {
           final disk = jsonDecode(raw) as Map<String, dynamic>;
+          _studyReviewsThrough = DateTime.tryParse(
+            disk['studyReviewsThrough'] as String? ?? '',
+          );
           for (final json in disk['rows'] as List) {
             final row = Record.fromJson(Map<String, dynamic>.from(json as Map));
             _server[row.id] = row;
@@ -166,6 +185,7 @@ class Workspace extends ChangeNotifier {
     await _storage.delete(key: _key);
     if (!force) {
       _server.clear();
+      _studyReviewsThrough = null;
       _notify();
       await sync();
     }
@@ -191,8 +211,9 @@ class Workspace extends ChangeNotifier {
 
   Future<int> addRecords(Iterable<Record> rows) async {
     var added = 0;
+    final ids = {..._server.keys, ..._queue.map((entry) => entry.record.id)};
     for (final row in rows) {
-      if (get(row.id) != null) continue;
+      if (!ids.add(row.id)) continue;
       final record = row.change({}, version: 1);
       if (demo) {
         _server[row.id] = record;
@@ -208,6 +229,60 @@ class Workspace extends ChangeNotifier {
       unawaited(sync());
     }
     return added;
+  }
+
+  Future<void> saveMany(
+    Iterable<Record> rows, {
+    bool basedOnEditorVersion = false,
+  }) async {
+    final current = {
+      ..._server,
+      for (final entry in _queue) entry.record.id: entry.record,
+    };
+    var changed = false;
+    for (final row in rows) {
+      final prior = current[row.id];
+      final base = basedOnEditorVersion ? row.version : prior?.version ?? 0;
+      final next = row.change({}, version: base + 1);
+      current[row.id] = next;
+      if (demo) {
+        _server[row.id] = next;
+      } else {
+        if (prior != null && base != prior.version) {
+          conflicts[row.id] = _server[row.id];
+        }
+        _queue.add(Mutation(next, base));
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    _notify();
+    if (!demo) {
+      await _persist();
+      unawaited(sync());
+    }
+  }
+
+  void _acceptMutation(Mutation mutation, Map result) {
+    final remote = result['record'] == null
+        ? null
+        : Record.fromJson(Map<String, dynamic>.from(result['record'] as Map));
+    final id = mutation.record.id;
+    if (remote != null) _server[id] = remote;
+    switch (result['status']) {
+      case 'applied':
+        _queue.remove(mutation);
+      case 'conflict':
+        if (mutation.record.kind == Kind.studyCardState ||
+            (mutation.record.kind == Kind.studyReview && remote != null)) {
+          // Review events are authoritative. A progress snapshot can be rebuilt.
+          _queue.remove(mutation);
+        } else {
+          conflicts[id] = remote ?? _server[id];
+        }
+      default:
+        throw StateError('Unexpected synchronization response');
+    }
   }
 
   Future<void> resolve(String id, {required bool keepLocal}) async {
@@ -238,13 +313,52 @@ class Workspace extends ChangeNotifier {
     _refresh?.cancel();
     try {
       await _stored;
-      for (final mutation in List.of(_queue)) {
+      final pending = List.of(_queue);
+      for (var index = 0; index < pending.length; index++) {
+        final mutation = pending[index];
         if (_disposed) return;
         if (!_queue.contains(mutation) ||
             conflicts.containsKey(mutation.record.id)) {
           continue;
         }
         final row = mutation.record;
+        if (row.kind.name.startsWith('study')) {
+          final batch = [mutation];
+          var bytes = utf8.encode(jsonEncode(mutation.request)).length;
+          while (index + 1 < pending.length && batch.length < 32) {
+            final next = pending[index + 1];
+            if (!next.record.kind.name.startsWith('study') ||
+                conflicts.containsKey(next.record.id) ||
+                !_queue.contains(next) ||
+                batch.any((entry) => entry.record.id == next.record.id)) {
+              break;
+            }
+            final length = utf8.encode(jsonEncode(next.request)).length;
+            if (bytes + length > 160000) break;
+            bytes += length;
+            batch.add(next);
+            index++;
+          }
+          final results =
+              await client!
+                      .rpc(
+                        'apply_study_mutations',
+                        params: {
+                          'p_rows': [for (final entry in batch) entry.request],
+                        },
+                      )
+                      .timeout(const Duration(seconds: 20))
+                  as List;
+          if (_disposed) return;
+          if (results.length != batch.length) {
+            throw StateError('Unexpected study synchronization response');
+          }
+          for (var i = 0; i < batch.length; i++) {
+            _acceptMutation(batch[i], results[i] as Map);
+          }
+          await _persist();
+          continue;
+        }
         final Map result;
         try {
           result =
@@ -276,32 +390,30 @@ class Workspace extends ChangeNotifier {
           continue;
         }
         if (_disposed) return;
-        final remote = result['record'] == null
-            ? null
-            : Record.fromJson(
-                Map<String, dynamic>.from(result['record'] as Map),
-              );
-        if (remote != null) _server[row.id] = remote;
-        switch (result['status']) {
-          case 'applied':
-            _queue.remove(mutation);
-          case 'conflict':
-            conflicts[row.id] = remote;
-          default:
-            throw StateError('Unexpected synchronization response');
-        }
+        _acceptMutation(mutation, result);
         await _persist();
       }
 
       for (final kind in _activeKinds.toList()) {
         const pageSize = 300;
+        final reviewHistory = kind == Kind.studyReview;
+        final after = reviewHistory
+            ? _studyReviewsThrough?.subtract(const Duration(minutes: 15))
+            : null;
+        var through = _studyReviewsThrough;
         for (var start = 0; ; start += pageSize) {
-          final results = await client!
+          var query = client!
               .from('workspace_records')
-              .select('id,kind,payload,version,deleted_at')
+              .select('id,kind,payload,version,deleted_at,updated_at')
               .eq('user_id', owner)
-              .eq('kind', kind.name)
-              .order('id')
+              .eq('kind', kind.name);
+          if (after != null) {
+            query = query.gte('updated_at', after.toUtc().toIso8601String());
+          }
+          final ordered = reviewHistory
+              ? query.order('updated_at').order('id')
+              : query.order('id');
+          final results = await ordered
               .range(start, start + pageSize - 1)
               .timeout(const Duration(seconds: 12));
           if (_disposed) return;
@@ -310,9 +422,19 @@ class Workspace extends ChangeNotifier {
             if ((_server[row.id]?.version ?? 0) <= row.version) {
               _server[row.id] = row;
             }
+            if (reviewHistory) {
+              final updated = DateTime.tryParse(
+                result['updated_at'] as String? ?? '',
+              );
+              if (updated != null &&
+                  (through == null || updated.isAfter(through))) {
+                through = updated;
+              }
+            }
           }
           if (results.length < pageSize) break;
         }
+        if (reviewHistory) _studyReviewsThrough = through;
       }
       offline = false;
       lastSync = DateTime.now();
@@ -337,7 +459,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> _syncExternal() async {
-    for (final service in ['calendar', 'tasks', if (kIsWeb) 'classroom']) {
+    for (final service in ['calendar', 'tasks']) {
       if (_disposed) return;
       try {
         final response = await client!.functions
@@ -348,7 +470,6 @@ class Workspace extends ChangeNotifier {
           await client!.functions
               .invoke('google/sync', body: {'service': service})
               .timeout(const Duration(seconds: 55));
-          if (service == 'classroom') _schedule();
         }
       } catch (_) {
         // Workspace synchronization is independent of optional providers.
@@ -377,6 +498,7 @@ class Workspace extends ChangeNotifier {
   Future<void> _persist() {
     if (demo || _disposed) return Future.value();
     final snapshot = jsonEncode({
+      'studyReviewsThrough': _studyReviewsThrough?.toUtc().toIso8601String(),
       'rows': _server.values.map((row) => row.toJson()).toList(),
       'queue': _queue.map((m) => m.toJson()).toList(),
     });

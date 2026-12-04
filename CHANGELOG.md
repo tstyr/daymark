@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Added study decks, AI-assisted imports, flashcards, quizzes, spaced reviews and exam plans.
+- Removed Google Classroom and its attachment and browser integrations. The migration keeps imported assignments as regular tasks.
+
 ## 0.1.11
 
 - Fixed Web sign-in on iPad when Google returns to Daymark with an empty URL fragment.

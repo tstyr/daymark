@@ -1,6 +1,6 @@
 # Daymark
 
-Daymark は、予定、タスク、習慣、Markdown ノートをまとめて管理するアプリです。Web・Windows・Android で使えます。作業時間はポモドーロ、ストップウォッチ、カウントダウン、Flowtime で記録できます。
+Daymark は、予定、タスク、集中タイマー、ノート、暗記学習をまとめて使えるセルフホスト型アプリです。Web・Windows・Android に対応します。
 
 [English](README.md)
 
@@ -10,7 +10,10 @@ Daymark は、予定、タスク、習慣、Markdown ノートをまとめて管
 
 - Google アカウントでログインし、Supabase を通じて端末間でデータを同期します。
 - Google Calendar と Google Tasks は、選んだ予定やタスクを双方向で同期できます。
-- Google Classroom の課題を取り込み、締切や提出状況を確認できます。Drive 連携を追加すると、課題に添付された PDF をプレビューできます。
+
+## 暗記学習
+
+単語帳を作成するか、外部 AI が生成した [JSON](docs/study-import.md) を取り込んで学習を始められます。[暗記ガイド](docs/study.md) に、フラッシュカード、テスト、自動復習、試験対策とカレンダー連携の使い方をまとめています。
 
 ## ローカルで試す
 

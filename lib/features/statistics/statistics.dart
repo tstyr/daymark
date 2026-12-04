@@ -7,6 +7,8 @@ import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import '../focus/focus.dart';
 import '../planning/planning.dart';
+import '../study/study_data.dart';
+import '../study/study_statistics.dart';
 import '../tasks/tasks.dart';
 
 class StatisticsBody extends ConsumerStatefulWidget {
@@ -121,6 +123,7 @@ class _StatisticsBodyState extends ConsumerState<StatisticsBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        StudyStatistics(StudyLibrary(workspace), focus),
         SectionLabel(context.l('集中時間', 'Focus time')),
         Group(
           child: divided(context, [

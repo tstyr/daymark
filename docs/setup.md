@@ -11,7 +11,8 @@ flutter test
 dart run scripts/prepare_release.dart
 flutter build windows --release --no-pub -t lib/main_demo.dart --split-debug-info=build/windows-symbols
 flutter build apk --release --no-pub -t lib/main_demo.dart --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
-deno test supabase/functions/google/provider_test.ts
+flutter build web --release --no-pub --no-web-resources-cdn
+deno test supabase/functions/google
 ```
 
 Windows は exe と同梱 DLL、`data/` を同じディレクトリに置きます。デモはアプリ側の変更を終了時に破棄します。Windows インストーラーは WiX 5.0.2 で、`wix build -arch x64 -d "BuildRoot=C:/path/to/portable" packaging/Daymark.wxs -o Daymark-Demo.msi` として作成できます。Android のデモ用 APK は開発用の署名で配布します。公開用の APK/AAB は環境変数 `DAYMARK_ANDROID_KEYSTORE`、`DAYMARK_ANDROID_STORE_PASSWORD`、`DAYMARK_ANDROID_KEY_ALIAS`、`DAYMARK_ANDROID_KEY_PASSWORD` で自分の配布用署名を選びます。秘密情報はローカルの非公開ファイルまたは CI のシークレット管理機能に保管してください。
@@ -40,3 +41,9 @@ flutter run -d windows \
 4. 通常版を起動して Google でログインし、設定から各サービスの権限を個別に付与して同期します。テスト用カレンダーとタスクリストで読み取り専用データ、更新、削除、再接続、2 端末での競合を確認します。HTTPS アクセスログに OAuth コールバックのクエリ文字列を含めないよう、自分のゲートウェイとプロキシを設定します。
 
 正式に公開する前に、自分の運用条件とプライバシー文面、Google OAuth 検証、認証と同期の実機テスト、署名、Git 履歴と成果物のシークレットスキャンが必要です。
+
+## 0.2.0 への更新
+
+既存環境を更新する場合は、バックアップを取り、先に検証環境で新しいマイグレーションを適用します。これまで取り込んだ課題のタイトル、期日、完了状態は通常タスクとして保持します。旧連携の資格情報は Daymark の DB から除かれ、Google 側の共有認可は維持されます。
+
+マイグレーションの適用後、同じ版の Google 関数とクライアントを配信します。既存の Google ログイン、Calendar、Tasks と暗記の同期を、検証用のアカウントで確認してください。

@@ -1,21 +1,16 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
-
 import '../../app/theme.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import '../focus/focus.dart';
-import '../settings/classroom_assignment.dart';
 import '../settings/google_record.dart';
-import 'classroom_import.dart';
-import 'classroom_import_data.dart';
+import '../study/study_session.dart';
 
 String formattedDate(
   BuildContext context,
@@ -36,35 +31,15 @@ IconData kindIcon(Kind kind) => switch (kind) {
   _ => Icons.tune_rounded,
 };
 
-class ClassroomImportLink extends StatelessWidget {
-  const ClassroomImportLink(this.task, {super.key});
-  final Record? task;
-
-  @override
-  Widget build(BuildContext context) {
-    final link = classroomAssignmentUrl(
-      task?.string('classroomImportUrl') ?? '',
-    );
-    if (link == null) return const SizedBox.shrink();
-    return TextButton.icon(
-      onPressed: () => launchUrl(link, mode: LaunchMode.externalApplication),
-      icon: const Icon(Icons.open_in_new, size: 17),
-      label: Text(context.l('Classroom で開く', 'Open in Classroom')),
-    );
-  }
-}
-
 Future<void> chooseTask(
   BuildContext context,
   Workspace workspace, {
   Record? task,
   Record? project,
-}) => task != null && isClassroomTask(task)
-    ? showClassroomAssignment(context, workspace, task)
-    : editor<void>(
-        context,
-        TaskEditor(workspace: workspace, original: task, project: project),
-      );
+}) => editor<void>(
+  context,
+  TaskEditor(workspace: workspace, original: task, project: project),
+);
 
 void deleteRow(BuildContext context, Workspace workspace, Record row) {
   unawaited(workspace.save(row.change({}, deleted: true)));
@@ -249,6 +224,9 @@ class _TaskEditorState extends State<TaskEditor> {
   Widget build(BuildContext context) {
     final original = widget.original;
     final projects = widget.workspace.rows(Kind.project);
+    final studyDeck = widget.workspace.get(
+      widget.original?.string('studyDeckId') ?? '',
+    );
     final parents = widget.workspace
         .rows(Kind.task)
         .where(
@@ -309,8 +287,20 @@ class _TaskEditorState extends State<TaskEditor> {
                         context.l('入力から日時を設定', 'Parse date and time'),
                       ),
                     ),
-                  if (original?.flag('showClassroomDeadline') == true)
-                    ClassroomImportLink(original),
+                  if (studyDeck != null && !studyDeck.deleted)
+                    Consumer(
+                      builder: (context, ref, _) => TextButton.icon(
+                        onPressed: () => openStudySession(
+                          context,
+                          widget.workspace,
+                          ref.read(focusProvider),
+                          studyDeck,
+                          task: original,
+                        ),
+                        icon: const Icon(Icons.style_outlined),
+                        label: Text(context.l('学習を始める', 'Start studying')),
+                      ),
+                    ),
                 ],
               ),
               if (_expanded) ...[
@@ -622,14 +612,12 @@ class TaskRow extends ConsumerWidget {
         ? context.l('優先度 高', 'High priority')
         : context.l('優先度 中', 'Medium priority');
     final detail = [
-      if (isClassroomTask(task)) ...[
-        task.string('classroomCourse'),
-        classroomStatus(context, task),
-      ],
       if (project != null) project.title,
       if (parent != null && !compact) parent.title,
       if (estimate > 0) context.l('$estimate 分', '$estimate min'),
       if (due != null && !compact) formattedDate(context, due),
+      if (task.string('studyDeckId').isNotEmpty)
+        '${task.number('studyProgress')} / ${task.number('studyGoal')}',
     ].join('  ·  ');
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -804,14 +792,7 @@ class _TasksBodyState extends ConsumerState<TasksBody> {
                 selected.clear();
               }),
             ),
-            if (!widget.inbox && widget.project == null)
-              OutlinedButton.icon(
-                onPressed: () => showClassroomImport(context, workspace),
-                icon: const Icon(Icons.playlist_add),
-                label: Text(
-                  context.l('Classroom から取り込む', 'Import from Classroom'),
-                ),
-              ),
+
             if (selected.isNotEmpty)
               IconButton(
                 tooltip: context.l('選択したタスクをアーカイブ', 'Archive selected tasks'),

@@ -17,6 +17,7 @@ import '../features/notes/notes.dart';
 import '../features/planning/planning.dart';
 import '../features/settings/settings.dart';
 import '../features/statistics/statistics.dart';
+import '../features/study/study.dart';
 import '../features/tasks/tasks.dart';
 import '../features/today/today.dart';
 import 'theme.dart';
@@ -30,6 +31,7 @@ enum WorkspacePage {
   habits,
   deadlines,
   notes,
+  study,
   statistics,
   projects,
   settings,
@@ -45,6 +47,7 @@ String pageTitle(BuildContext context, WorkspacePage page) => switch (page) {
   WorkspacePage.habits => context.l('習慣', 'Habits'),
   WorkspacePage.deadlines => context.l('締切', 'Deadlines'),
   WorkspacePage.notes => context.l('ノート', 'Notes'),
+  WorkspacePage.study => context.l('暗記', 'Study'),
   WorkspacePage.statistics => context.l('統計', 'Statistics'),
   WorkspacePage.projects => context.l('プロジェクト', 'Projects'),
   WorkspacePage.settings => context.l('設定', 'Settings'),
@@ -60,6 +63,7 @@ IconData _icon(WorkspacePage page) => switch (page) {
   WorkspacePage.habits => Icons.repeat_rounded,
   WorkspacePage.deadlines => Icons.flag_outlined,
   WorkspacePage.notes => Icons.sticky_note_2_outlined,
+  WorkspacePage.study => Icons.style_outlined,
   WorkspacePage.statistics => Icons.bar_chart_rounded,
   WorkspacePage.projects => Icons.folder_outlined,
   WorkspacePage.settings => Icons.settings_outlined,
@@ -82,6 +86,7 @@ const _desktop = [
   WorkspacePage.habits,
   WorkspacePage.deadlines,
   WorkspacePage.notes,
+  WorkspacePage.study,
   WorkspacePage.statistics,
 ];
 const _more = [
@@ -89,6 +94,7 @@ const _more = [
   WorkspacePage.habits,
   WorkspacePage.deadlines,
   WorkspacePage.notes,
+  WorkspacePage.study,
   WorkspacePage.statistics,
   WorkspacePage.projects,
   WorkspacePage.settings,
@@ -104,6 +110,7 @@ class WorkspaceShell extends ConsumerStatefulWidget {
 class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   WorkspacePage page = WorkspacePage.today;
   String? projectId, selectedTask;
+  String? studyDeck;
   bool slim = false, showRight = true, localSearch = false;
   double rightWidth = 293;
   final find = TextEditingController();
@@ -125,7 +132,12 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     super.dispose();
   }
 
-  void go(WorkspacePage target, {Record? project, bool keepTask = false}) {
+  void go(
+    WorkspacePage target, {
+    Record? project,
+    bool keepTask = false,
+    String? deck,
+  }) {
     final workspace = ref.read(workspaceProvider);
     if (target == WorkspacePage.notes) workspace.load([Kind.note]);
     if (target == WorkspacePage.focus) {
@@ -134,6 +146,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     setState(() {
       page = target;
       projectId = project?.id;
+      studyDeck = deck;
       if (!keepTask && target != WorkspacePage.calendar) selectedTask = null;
       localSearch = false;
       find.clear();
@@ -167,6 +180,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
 
   bool get _hasAdd => ![
     WorkspacePage.focus,
+    WorkspacePage.study,
     WorkspacePage.statistics,
     WorkspacePage.settings,
     WorkspacePage.more,
@@ -206,6 +220,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         habitsPage: () => go(WorkspacePage.habits),
         deadlinePage: () => go(WorkspacePage.deadlines),
         calendarPage: () => go(WorkspacePage.calendar),
+        studyPage: (deck) => go(WorkspacePage.study, deck: deck),
         contextPane: contextPane,
       ),
       WorkspacePage.tasks || WorkspacePage.inbox => TasksBody(
@@ -217,11 +232,18 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
             ? (task) => setState(() => selectedTask = task.id)
             : null,
       ),
-      WorkspacePage.calendar => CalendarBody(query: query),
+      WorkspacePage.calendar => CalendarBody(
+        query: query,
+        openStudy: (deck) => go(WorkspacePage.study, deck: deck),
+      ),
       WorkspacePage.focus => FocusBody(desktop: desktop),
       WorkspacePage.habits => PlanningBody(Kind.habit, query: query),
       WorkspacePage.deadlines => PlanningBody(Kind.deadline, query: query),
       WorkspacePage.notes => NotesBody(query: query),
+      WorkspacePage.study => StudyBody(
+        key: ValueKey(studyDeck),
+        initialDeck: studyDeck,
+      ),
       WorkspacePage.statistics => const StatisticsBody(),
       WorkspacePage.projects => PlanningBody(
         Kind.project,
@@ -599,6 +621,13 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     );
     final content = !workspace.ready
         ? const Center(child: CircularProgressIndicator())
+        : page == WorkspacePage.study
+        ? Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1060),
+              child: _content(workspace, desktop, contextPane),
+            ),
+          )
         : CustomScrollView(
             key: ValueKey((page, projectId, rail)),
             slivers: [

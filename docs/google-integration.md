@@ -39,11 +39,3 @@ Web 版の公開設定は [Web 版の運用手順](web-hosting.md) を参照し�
 同期対象に選んだ項目は、既存の Daymark ID を保ったまま Google 側と対応づけます。Calendar の新規作成には Daymark ID から決定したイベント ID を使います。Tasks の作成時は、通信が切れた場合に Google 側で照合できるよう、同期用の識別子を Google のタスクのメモに追加します。この識別子は Daymark のメモ表示には現れず、後で Daymark から Google にメモなどを更新すると削除されます。応答を受け取れなかった場合、Tasks に同じ項目を書き直す前に Google 側の結果を確認し、結果が見つかるまで確認中として保持します。 [Calendar のイベント ID](https://developers.google.com/workspace/calendar/api/v3/reference/events) · [Tasks の作成 API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert)
 
 双方で変更があった項目は **Google 同期**から採用する版を選びます。Daymark で削除した項目は **設定 → アカウントと同期 → 同期競合を確認**から選べます。Google 由来の予定を変更するには、Google 側のカレンダーに書き込み権限が必要です。Tasks には予定日を連携し、時刻付き締切や見積時間は Daymark に保持します。繰り返し項目や既存サブタスクの Google への新規登録、Google Tasks の並べ替え・階層変更の送信は未実装です。
-
-## Classroom と添付 PDF
-
-Classroom API を有効にし、`classroom.courses.readonly` と `classroom.coursework.me.readonly` を API 連携用クライアントに追加します。**設定 → アカウントと同期 → Google Classroom** で授業用の Google アカウントを接続します。受講中のクラスから公開済みの課題、締切、提出状況を取得します。
-
-添付 PDF のプレビューを使う場合は Drive API と `drive.readonly` も有効にし、設定の **Classroom の PDF 閲覧** を同じ授業用アカウントで接続します。
-
-課題名、締切と元のリンクだけを取り込む場合は、タスク画面でテキストまたはカレンダーファイルから読み込めます。ブラウザー拡張を使う場合は [Web 版のホスティング](web-hosting.md#classroom-ブラウザー拡張) を参照してください。

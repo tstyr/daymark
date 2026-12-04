@@ -11,6 +11,8 @@ import '../calendar/calendar.dart';
 import '../focus/focus.dart';
 import '../focus/focus_view.dart';
 import '../planning/planning.dart';
+import '../study/study.dart';
+import '../study/study_data.dart';
 import '../tasks/tasks.dart';
 
 const todaySections = [
@@ -39,6 +41,7 @@ class TodayBody extends ConsumerWidget {
     required this.habitsPage,
     required this.calendarPage,
     required this.deadlinePage,
+    required this.studyPage,
     required this.contextPane,
   });
   final VoidCallback focusPage,
@@ -47,6 +50,7 @@ class TodayBody extends ConsumerWidget {
       calendarPage,
       deadlinePage;
   final bool contextPane;
+  final void Function(String) studyPage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -146,6 +150,8 @@ class TodayBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (workspace.rows(Kind.studyDeck).isNotEmpty)
+          StudyOverview(StudyLibrary(workspace), open: studyPage, focus: focus),
         if (!hidden.contains('focus'))
           Padding(
             padding: const EdgeInsets.only(bottom: 22),
@@ -420,8 +426,6 @@ class ScheduleContext extends ConsumerWidget {
                     onPressed: () => chooseTask(context, workspace, task: task),
                     child: Text(context.l('タスクを編集', 'Edit task')),
                   ),
-                  if (task!.flag('showClassroomDeadline'))
-                    ClassroomImportLink(task),
                 ],
               ),
             ),

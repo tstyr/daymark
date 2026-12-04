@@ -1,0 +1,51 @@
+{
+  "format": "daymark.study",
+  "version": 1,
+  "deck": {
+    "title": "有機化学 期末対策",
+    "subject": "化学",
+    "unit": "官能基",
+    "tags": [
+      "期末試験"
+    ]
+  },
+  "cards": [
+    {
+      "type": "basic",
+      "front": "エステル化とは何か。",
+      "back": "カルボン酸とアルコールからエステルと水を生成する反応",
+      "explanation": "逆反応は加水分解。",
+      "hint": "カルボン酸とアルコール",
+      "source": {
+        "page": 12,
+        "number": "1"
+      }
+    },
+    {
+      "type": "choice",
+      "front": "エタノールが持つ官能基は？",
+      "back": "ヒドロキシ基",
+      "choices": [
+        "カルボキシ基",
+        "ヒドロキシ基",
+        "アルデヒド基",
+        "エーテル結合"
+      ]
+    },
+    {
+      "type": "cloze",
+      "front": "The sun rises in the ____.",
+      "back": "east",
+      "explanation": "太陽は東から昇る。",
+      "acceptedAnswers": [
+        "east"
+      ]
+    },
+    {
+      "type": "basic",
+      "front": "読み取りを確認するサンプル",
+      "back": null,
+      "needsReview": true
+    }
+  ]
+}

@@ -26,9 +26,3 @@ Google Cloud にはログイン用の `https://daymark.example.com/auth/v1/callb
 3. Supabase の Edge Function のシークレット設定に `DAYMARK_WEB_ORIGINS=https://daymark.example.com` を登録し、ソースに含まれる `google` 関数をデプロイします。ローカルでもブラウザーで試す場合は、使用する HTTPS またはループバックのオリジンをカンマ区切りで追加します。 [Supabase Edge Functions の CORS](https://supabase.com/docs/guides/functions/cors)
 4. サーバー上の `/var/www/daymark/daymark.connection.json` に `daymark.connection.example.json` の形式で Supabase URL と Publishable Key を設定します。ブラウザから読み取れるファイルなので、OAuth Client Secret、Service Role Key や認証トークンは Supabase 側で管理します。
 5. Web 版で Google にログインし、設定から Calendar と Tasks を連携します。各連携を許可すると Daymark に戻ります。テスト用の予定とタスクで作成・編集・削除の反映を両方向から確認します。
-
-## Classroom ブラウザー拡張
-
-`packaging/chrome/classroom/` に Chrome 拡張のソースがあります。別の Daymark サーバーに接続する場合は、`manifest.json` の Daymark 用ホスト権限と `background.mjs` の送信先を自分のサーバーに変更し、Chrome の拡張機能画面でそのフォルダーを読み込みます。同じ URL の `/functions/v1/google/browser-import` が Daymark の Google 関数に届くようにしてください。
-
-Daymark の同期設定で発行した接続コードを拡張に入力し、Classroom の **ToDo → 割り当て済み**を同期元に指定します。指定したページを開いている間、拡張は課題名、締切、元のリンクを定期的に送信します。

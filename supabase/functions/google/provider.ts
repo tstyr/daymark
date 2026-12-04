@@ -1,5 +1,5 @@
 export type SyncService = "calendar" | "tasks";
-export type Service = SyncService | "classroom" | "classroom-files";
+export type Service = SyncService;
 export type Row = Record<string, unknown>;
 export type Save = (action: string, data?: Row) => Promise<unknown>;
 
@@ -15,24 +15,10 @@ export const authScopes: Record<Service, string[]> = {
     "https://www.googleapis.com/auth/calendar.events",
   ],
   tasks: ["https://www.googleapis.com/auth/tasks"],
-  classroom: [
-    "https://www.googleapis.com/auth/classroom.courses.readonly",
-    "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
-  ],
-  "classroom-files": ["https://www.googleapis.com/auth/drive.readonly"],
 };
 
 export function hasGrantedScopes(service: Service, scopes = ""): boolean {
   const granted = new Set(scopes.split(/\s+/));
-  if (
-    granted.has(
-      "https://www.googleapis.com/auth/classroom.student-submissions.me.readonly",
-    )
-  ) {
-    granted.add(
-      "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
-    );
-  }
   return authScopes[service].every((scope) => granted.has(scope));
 }
 

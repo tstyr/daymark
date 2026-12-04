@@ -1,6 +1,6 @@
 # Daymark
 
-Daymark is a self-hosted planner for Web, Windows and Android. It brings tasks, projects, a calendar, habits and Markdown notes into one workspace. You can plan work, set deadlines and track time with a Pomodoro timer, stopwatch, countdown or Flowtime.
+Daymark is a self-hosted planner for Web, Windows and Android. It brings a calendar, tasks, focus timers, notes and spaced-repetition study into one workspace.
 
 [日本語](README.ja.md)
 
@@ -10,7 +10,10 @@ Daymark is a self-hosted planner for Web, Windows and Android. It brings tasks, 
 
 - Supabase handles Google sign-in and keeps your workspace in sync across devices.
 - Google Calendar and Google Tasks can sync selected records in both directions.
-- Google Classroom can bring in assignments, deadlines and submission status. The optional Drive connection previews PDFs attached to imported assignments.
+
+## Study
+
+Create decks or [import cards from an external AI](docs/study-import.md), then study with flashcards, quizzes and exam plans. The [Study guide](docs/study.md) covers importing, daily reviews and how study connects to Daymark tasks and the calendar.
 
 ## Run locally
 

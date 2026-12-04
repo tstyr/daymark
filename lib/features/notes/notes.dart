@@ -10,6 +10,8 @@ import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
 import '../tasks/tasks.dart';
+import '../study/deck_editor.dart';
+import '../study/import_view.dart';
 
 Future<void> editNote(
   BuildContext context,
@@ -283,7 +285,7 @@ class _NoteEditorState extends State<_NoteEditor> {
               if (preview)
                 Group(
                   padding: const EdgeInsets.all(14),
-                  child: _Markdown(body.text),
+                  child: MarkdownText(body.text),
                 )
               else
                 TextField(
@@ -296,6 +298,80 @@ class _NoteEditorState extends State<_NoteEditor> {
                     hintText: context.l('Markdown で入力', 'Write in Markdown'),
                     counterText: '',
                   ),
+                ),
+              if (body.text.trim().isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () async {
+                        final decks = widget.workspace.rows(Kind.studyDeck);
+                        final deck = await showDialog<Record>(
+                          context: context,
+                          builder: (context) => SimpleDialog(
+                            title: Text(context.l('カードの単語帳', 'Choose a deck')),
+                            children: [
+                              for (final row in decks)
+                                SimpleDialogOption(
+                                  onPressed: () => Navigator.pop(context, row),
+                                  child: Text(row.title),
+                                ),
+                              SimpleDialogOption(
+                                onPressed: () => Navigator.pop(
+                                  context,
+                                  Record.create(Kind.studyDeck, {}),
+                                ),
+                                child: Text(context.l('新しい単語帳', 'New deck')),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (!context.mounted || deck == null) return;
+                        final target = deck.title.isEmpty
+                            ? await editStudyDeck(context, widget.workspace)
+                            : deck;
+                        if (!context.mounted || target == null) return;
+                        final text =
+                            body.selection.isValid &&
+                                !body.selection.isCollapsed
+                            ? body.selection.textInside(body.text)
+                            : body.text;
+                        await editStudyCard(
+                          context,
+                          widget.workspace,
+                          target,
+                          front: String.fromCharCodes(text.runes.take(4000)),
+                        );
+                      },
+                      child: Text(
+                        context.l('テキストからカードを作る', 'Create card from text'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final text =
+                            body.selection.isValid &&
+                                !body.selection.isCollapsed
+                            ? body.selection.textInside(body.text)
+                            : body.text;
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StudyImportView(
+                              widget.workspace,
+                              material: text,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Text(
+                        context.l(
+                          'AI インポートの素材に使う',
+                          'Use as AI import material',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               const SizedBox(height: 12),
               Wrap(
@@ -328,8 +404,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 }
 
-class _Markdown extends StatelessWidget {
-  const _Markdown(this.source);
+class MarkdownText extends StatelessWidget {
+  const MarkdownText(this.source, {super.key});
   final String source;
   @override
   Widget build(BuildContext context) {

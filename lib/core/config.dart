@@ -5,7 +5,7 @@ import 'platform_connection.dart'
     if (dart.library.js_interop) 'platform_connection_web.dart';
 
 abstract final class AppConfig {
-  static const version = '0.1.11';
+  static const version = '0.2.0';
   static const name = String.fromEnvironment(
     'DAYMARK_NAME',
     defaultValue: 'Daymark',
