@@ -17,7 +17,7 @@
 
 Android APK、WindowsポータブルZIP、Windows MSI、公式Web ZIP、独立デモZIPの5点を生成し、SHA-256を照合しました。Windowsの実行ファイルとMSIは未署名です。
 
-GitHub ActionsのWeb、Windows、バックエンド、セキュリティは通過しました。Androidの初回はMaven CentralからHTTP 429が返ったため、Androidジョブを再実行しました。 [CIの結果](https://github.com/tstyr/daymark/actions/runs/47343870151)
+GitHub ActionsのWeb、Windows、Android、バックエンド、セキュリティはすべて通過しました。Androidの初回はMaven CentralからHTTP 429が返り、再実行で成功しました。 [CIの結果](https://github.com/tstyr/daymark/actions/runs/47343870151)
 
 ## 残る確認
 
