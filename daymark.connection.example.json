@@ -1,4 +1,7 @@
 {
   "supabaseUrl": "https://your-project.example.invalid",
-  "publishableKey": "your_publishable_key"
+  "publishableKey": "your_publishable_key",
+  "realtime": false,
+  "googleCalendarEnabled": true,
+  "googleTasksEnabled": true
 }

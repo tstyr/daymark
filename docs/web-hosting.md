@@ -15,6 +15,8 @@ flutter build web --release --no-pub --no-web-resources-cdn --pwa-strategy=none
 
 ## Linux に認証とデータ API も置く場合
 
+`packaging/linux/daymark-rate-limits.conf` を Nginx の `http` コンテキストで読み込んでから、公開ルートを更新します。 [運用・復旧手順](operations.md)
+
 `packaging/linux/` には Supabase Auth、PostgREST、Google 同期をループバックで待ち受ける構成例があります。使う場合は `create-local-settings.py` と `install-google-credentials.py` に記載されている公開 URL をそろえ、Nginx の HTTPS サーバーブロックに `daymark-public-routes.conf` を読み込ませます。PostgreSQL との接続には Unix ソケットを使います。公開設定ファイルの `realtime` を `false` にすると、Web 版は定期取得と手動同期を使います。
 
 Google Cloud にはログイン用の `https://daymark.example.com/auth/v1/callback` と、同期用の `https://daymark.example.com/functions/v1/google/callback` をそれぞれ登録します。OAuth のクライアント秘密情報とサーバー用の鍵は Linux の `/etc/daymark/` に置きます。Web に配信する接続設定には公開キーを使います。

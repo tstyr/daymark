@@ -10,12 +10,20 @@ flutter analyze
 flutter test
 dart run scripts/prepare_release.dart
 flutter build windows --release --no-pub -t lib/main_demo.dart --split-debug-info=build/windows-symbols
-flutter build apk --release --no-pub -t lib/main_demo.dart --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
+flutter build apk --release -t lib/main_demo.dart --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
 flutter build web --release --no-pub --no-web-resources-cdn
-deno test supabase/functions/google
+deno test --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,DAYMARK_GOOGLE_CALENDAR_ENABLED,DAYMARK_GOOGLE_TASKS_ENABLED supabase/functions/google
 ```
 
-Windows は exe と同梱 DLL、`data/` を同じディレクトリに置きます。デモはアプリ側の変更を終了時に破棄します。Windows インストーラーは WiX 5.0.2 で、`wix build -arch x64 -d "BuildRoot=C:/path/to/portable" packaging/Daymark.wxs -o Daymark-Demo.msi` として作成できます。Android のデモ用 APK は開発用の署名で配布します。公開用の APK/AAB は環境変数 `DAYMARK_ANDROID_KEYSTORE`、`DAYMARK_ANDROID_STORE_PASSWORD`、`DAYMARK_ANDROID_KEY_ALIAS`、`DAYMARK_ANDROID_KEY_PASSWORD` で自分の配布用署名を選びます。秘密情報はローカルの非公開ファイルまたは CI のシークレット管理機能に保管してください。
+Windows は exe と同梱 DLL、`data/` を同じディレクトリに置きます。デモはアプリ側の変更を終了時に破棄します。配布候補の生成には Python 3.10 以降と `scripts/build_candidate.py` を使用します。Windows の MSI 作成には WiX 5.0.2 と Visual Studio の x64 再頒布 DLL、Android の署名検査には Android SDK の apksigner が必要です。
+
+```sh
+python scripts/build_candidate.py web demo candidate/web-demo
+python scripts/build_candidate.py windows demo candidate/windows --vc-redist /path/to/x64/Microsoft.VC143.CRT
+python scripts/build_candidate.py android demo candidate/android --apksigner /path/to/apksigner
+```
+
+正式な APK や AAB の作成では公式設定と `--android-signed` を選び、既存の署名情報を `DAYMARK_ANDROID_KEYSTORE`、`DAYMARK_ANDROID_STORE_PASSWORD`、`DAYMARK_ANDROID_KEY_ALIAS`、`DAYMARK_ANDROID_KEY_PASSWORD` で用意します。Android の未署名候補は検査用です。GitHub で署名する場合は、`android-release` 環境で実行元を main に限定し、レビューを必須にしてから、その環境に署名情報を登録してください。
 
 ## Supabase Auth と通常版
 

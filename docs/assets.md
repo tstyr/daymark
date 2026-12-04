@@ -7,3 +7,7 @@ Daymark uses Noto Sans JP under the SIL Open Font License. The source font and i
 Study uses [file_picker](https://pub.dev/packages/file_picker) under MIT, and [desktop_drop](https://pub.dev/packages/desktop_drop) and [flutter_math_fork](https://pub.dev/packages/flutter_math_fork) under Apache-2.0. These packages provide file dialogs, desktop drop support and local typesetting respectively.
 
 Windows packages use application-local Microsoft Visual C++ runtime libraries from the Visual Studio redistributable directory. [Flutter Windows distribution](https://docs.flutter.dev/platform-integration/windows/building#building-your-own-zip-file-for-windows)
+
+The vendored Windows secure-storage plugin retains its [upstream license](../third_party/flutter_secure_storage_windows/LICENSE).
+
+The Web build serves Flutter’s default Roboto fallback and Noto Sans Symbols locally. Their [Apache 2.0](../web/fonts/roboto/) and [SIL Open Font License](../web/fonts/notosanssymbols/) notices ship with the static files. For scripts outside the bundled fonts, self-hosts can add font fallbacks under the same static base.

@@ -1,0 +1,131 @@
+name: Build release candidates
+
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: Client configuration
+        type: choice
+        options: [demo, official]
+        default: demo
+      sign_android:
+        description: Sign with the existing protected Android signing key
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.9
+
+jobs:
+  windows:
+    if: inputs.distribution == 'demo' || github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - name: Build the portable ZIP and MSI
+        env:
+          DISTRIBUTION: ${{ inputs.distribution }}
+        shell: pwsh
+        run: |
+          dotnet tool install wix --tool-path "$env:RUNNER_TEMP\wix" --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio C++ tools are required' }
+          $redist = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64\Microsoft.VC143.CRT' } |
+            Where-Object { Test-Path (Join-Path $_ 'vcruntime140_1.dll') } |
+            Select-Object -First 1
+          if (!$redist) { throw 'Visual Studio x64 redistributable was not found' }
+          python scripts/build_candidate.py windows $env:DISTRIBUTION candidate/windows --vc-redist "$redist" --wix "$env:RUNNER_TEMP\wix\wix.exe"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Daymark-${{ github.run_id }}-windows
+          path: candidate/windows/
+          if-no-files-found: error
+          retention-days: 7
+
+  web:
+    if: inputs.distribution == 'demo' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - name: Build Web archives
+        env:
+          DISTRIBUTION: ${{ inputs.distribution }}
+        run: |
+          set -euo pipefail
+          python3 scripts/build_candidate.py web demo candidate/web/demo
+          if [[ "$DISTRIBUTION" == official ]]; then
+            python3 scripts/build_candidate.py web official candidate/web/official
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Daymark-${{ github.run_id }}-web
+          path: candidate/web/
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    if: >-
+      (inputs.distribution == 'demo' && !inputs.sign_android) ||
+      (inputs.distribution == 'official' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.sign_android && 'android-release' || 'release-candidate' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Make room for Android dependencies
+        run: sudo rm -rf -- /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc /usr/local/share/boost
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - name: Ensure Android build tools are present
+        run: sdkmanager 'build-tools;36.0.0'
+      - name: Build an unsigned APK
+        if: '!inputs.sign_android'
+        env:
+          DISTRIBUTION: ${{ inputs.distribution }}
+        run: python3 scripts/build_candidate.py android "$DISTRIBUTION" candidate/android --apksigner "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Build a signed APK
+        if: inputs.sign_android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.DAYMARK_ANDROID_KEYSTORE_BASE64 }}
+          DAYMARK_ANDROID_STORE_PASSWORD: ${{ secrets.DAYMARK_ANDROID_STORE_PASSWORD }}
+          DAYMARK_ANDROID_KEY_ALIAS: ${{ secrets.DAYMARK_ANDROID_KEY_ALIAS }}
+          DAYMARK_ANDROID_KEY_PASSWORD: ${{ secrets.DAYMARK_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          DAYMARK_ANDROID_KEYSTORE=$(mktemp "$RUNNER_TEMP/daymark-android.XXXXXXXX")
+          trap 'rm -f -- "$DAYMARK_ANDROID_KEYSTORE"' EXIT
+          export DAYMARK_ANDROID_KEYSTORE
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$DAYMARK_ANDROID_KEYSTORE"
+          test -s "$DAYMARK_ANDROID_KEYSTORE"
+          unset KEYSTORE_BASE64
+          python3 scripts/build_candidate.py android official candidate/android --android-signed --apksigner "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Daymark-${{ github.run_id }}-android
+          path: candidate/android/
+          if-no-files-found: error
+          retention-days: 7

@@ -196,6 +196,13 @@ async function getToken(fields: Record<string, string>, previous?: string) {
   };
 }
 
+function integrationAvailable(service: Service): boolean {
+  const name = service === "calendar"
+    ? "DAYMARK_GOOGLE_CALENDAR_ENABLED"
+    : "DAYMARK_GOOGLE_TASKS_ENABLED";
+  return Deno.env.get(name) !== "false";
+}
+
 async function callback(url: URL) {
   const states = url.searchParams.getAll("state");
   if (states.length !== 1 || !/^[\w-]{43}$/.test(states[0])) {
@@ -216,6 +223,9 @@ async function callback(url: URL) {
       "Authorization was not completed.\n連携の認可を完了できませんでした。",
       400,
     );
+  }
+  if (!integrationAvailable(state.service)) {
+    return plain("This integration is paused.\nこの連携は停止中です。", 503);
   }
   const [verification, returnTo] = state.verifier.split("\n", 2);
   const [verifier, expectedSubject] = verification.split(".");
@@ -380,9 +390,18 @@ async function handle(request: Request, origin: string | null) {
     if (service !== "calendar" && service !== "tasks") {
       throw new StatusError(400);
     }
+    const available = integrationAvailable(service);
+    if (!available && route !== "status" && route !== "disconnect") {
+      return reply({ error: "integration_paused" }, 503);
+    }
     switch (route) {
-      case "status":
-        return reply(await db("status", owner, service));
+      case "status": {
+        const status = await db("status", owner, service) as Record<
+          string,
+          unknown
+        >;
+        return reply({ ...status, available });
+      }
       case "conflicts":
         return reply(await db("exports:conflicts", owner, service));
       case "targets":

@@ -27,7 +27,7 @@ jobs:
       - run: dart run scripts/prepare_release.dart
       - run: flutter build windows --release --no-pub --split-debug-info=build/windows-symbols
 
-  android-and-web:
+  android:
     runs-on: ubuntu-24.04
     steps:
       - name: Make room for the Android SDK
@@ -44,8 +44,20 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build apk --debug --no-pub --target-platform android-arm64
-      - run: flutter build web --release --no-pub --no-web-resources-cdn
+      - run: flutter build apk --release --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build web --release --no-pub --no-web-resources-cdn --pwa-strategy=none
 
   backend:
     runs-on: ubuntu-24.04
@@ -58,11 +70,21 @@ jobs:
           deno-version: 2.9.1
       - run: deno fmt --check supabase/functions
       - run: deno check supabase/functions/google/index.ts
-      - run: deno test supabase/functions/google
+      - run: deno test --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,DAYMARK_GOOGLE_CALENDAR_ENABLED,DAYMARK_GOOGLE_TASKS_ENABLED supabase/functions/google
       - uses: supabase/setup-cli@b60b5899c73b63a2d2d651b1e90db8d4c9392f51 # v1.6.0
         with:
           version: 2.75.0
-      - run: supabase start
+      - name: Start the isolated Supabase database
+        run: |
+          set -euo pipefail
+          umask 077
+          startup_log=$(mktemp "$RUNNER_TEMP/daymark-supabase.XXXXXXXX")
+          trap 'rm -f -- "$startup_log"' EXIT
+          if ! supabase db start > "$startup_log" 2>&1; then
+            grep -Eio '(SQLSTATE[[:space:]]+[0-9A-Z]{5}|no space left on device|connection refused|connection timed out|image pull failed|permission denied for schema public)' "$startup_log" | sort -u || true
+            echo 'Supabase database failed to start. Reproduce with the local setup guide.'
+            exit 1
+          fi
       - run: supabase test db
 
   security:
@@ -84,9 +106,10 @@ jobs:
           awk -v file="$archive" '$NF == file { print }' gitleaks_checksums.txt | sha256sum --check -
           tar -xzf "$archive" gitleaks
           ./gitleaks dir "$GITHUB_WORKSPACE" --redact --no-banner
-          ./gitleaks git "$GITHUB_WORKSPACE" --redact --no-banner
+          ./gitleaks git "$GITHUB_WORKSPACE" --log-opts="--all --full-history" --redact --no-banner
       - name: Scan locked Flutter dependencies
         run: |
           curl --fail --silent --show-error --location 'https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64' --output "$RUNNER_TEMP/osv-scanner"
+          printf '%s  %s\n' 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8' "$RUNNER_TEMP/osv-scanner" | sha256sum --check -
           chmod +x "$RUNNER_TEMP/osv-scanner"
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile=pubspec.lock

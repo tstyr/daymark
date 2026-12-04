@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -260,8 +261,11 @@ class SettingsBody extends ConsumerWidget {
                   await workspace.client!.functions.invoke(
                     'google/delete-account',
                   );
-                  await workspace.clearCache(force: true);
-                  await logout();
+                  try {
+                    await workspace.clearCache(force: true);
+                  } finally {
+                    await logout();
+                  }
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -314,15 +318,29 @@ class SettingsBody extends ConsumerWidget {
               applicationVersion: AppConfig.version,
             ),
           ),
-          if (Uri.tryParse(AppConfig.privacyUrl)?.scheme == 'https')
-            ListTile(
-              title: Text(context.l('プライバシーポリシー', 'Privacy policy')),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () => launchUrl(
-                Uri.parse(AppConfig.privacyUrl),
-                mode: LaunchMode.externalApplication,
-              ),
+          for (final (label, address) in [
+            (context.l('ソースコード', 'Source code'), AppConfig.repositoryUrl),
+            (
+              context.l('サポート・不具合報告', 'Support and bug reports'),
+              '${AppConfig.repositoryUrl}/issues',
             ),
+            (
+              context.l('プライバシー', 'Privacy'),
+              AppConfig.privacyUrl.isEmpty
+                  ? '${AppConfig.repositoryUrl}/blob/main/PRIVACY.md'
+                  : AppConfig.privacyUrl,
+            ),
+            (context.l('利用条件', 'Terms of service'), AppConfig.termsUrl),
+          ])
+            if (Uri.tryParse(address)?.scheme == 'https')
+              ListTile(
+                title: Text(label),
+                trailing: const Icon(Icons.open_in_new_rounded),
+                onTap: () => launchUrl(
+                  Uri.parse(address),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
         ]),
       ],
     );
@@ -414,6 +432,9 @@ class _GoogleSetting extends StatefulWidget {
 class _GoogleSettingState extends State<_GoogleSetting>
     with WidgetsBindingObserver {
   bool linked = false, busy = true, error = false;
+  bool serverAvailable = true;
+  bool get available =>
+      serverAvailable && AppConfig.googleSyncEnabled(widget.service);
   int conflicts = 0;
   Future<dynamic> request(String endpoint) async =>
       (await widget.workspace.client!.functions.invoke(
@@ -447,11 +468,12 @@ class _GoogleSettingState extends State<_GoogleSetting>
             reply['linked'] == true && !linked && reply['syncedAt'] == null;
         setState(() {
           linked = reply['linked'] == true;
+          serverAvailable = reply['available'] != false;
           conflicts = (reply['conflicts'] as num?)?.toInt() ?? 0;
           busy = false;
           error = false;
         });
-        if (firstSync) {
+        if (firstSync && available) {
           unawaited(widget.workspace.syncGoogleSoon(widget.service));
         }
       }
@@ -576,6 +598,8 @@ class _GoogleSettingState extends State<_GoogleSetting>
           ? context.l('連携を確認できません', 'Connection unavailable')
           : busy
           ? context.l('確認中', 'Checking')
+          : !available
+          ? context.l('同期は停止中です', 'Sync is paused')
           : linked && conflicts != 0
           ? context.l('同期競合 $conflicts 件', '$conflicts sync conflicts')
           : linked
@@ -592,11 +616,12 @@ class _GoogleSettingState extends State<_GoogleSetting>
         ? PopupMenuButton<String>(
             onSelected: run,
             itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'sync',
-                child: Text(context.l('同期する', 'Sync')),
-              ),
-              if (conflicts != 0)
+              if (available)
+                PopupMenuItem(
+                  value: 'sync',
+                  child: Text(context.l('同期する', 'Sync')),
+                ),
+              if (available && conflicts != 0)
                 PopupMenuItem(
                   value: 'conflicts',
                   child: Text(context.l('同期競合を確認', 'Review sync conflicts')),
@@ -608,8 +633,14 @@ class _GoogleSettingState extends State<_GoogleSetting>
             ],
           )
         : TextButton(
-            onPressed: () => run('start'),
-            child: Text(context.l('連携する', 'Connect')),
+            onPressed: error
+                ? status
+                : available
+                ? () => run('start')
+                : null,
+            child: Text(
+              error ? context.l('再試行', 'Retry') : context.l('連携する', 'Connect'),
+            ),
           ),
   );
 }
@@ -624,9 +655,27 @@ class _Export extends StatefulWidget {
 
 class _ExportState extends State<_Export> {
   late final Future<List<Record>> rows = widget.workspace.exportRows().then(
-    (records) =>
-        records.where((row) => !row.kind.name.startsWith('study')).toList(),
+    (records) => widget.format == 'JSON'
+        ? records
+        : records.where((row) => !row.kind.name.startsWith('study')).toList(),
   );
+
+  Future<void> save(String content) async {
+    final extension = widget.format.toLowerCase();
+    try {
+      await FilePicker.saveFile(
+        fileName: 'daymark-workspace.$extension',
+        bytes: utf8.encode(content),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l('保存できませんでした', 'Could not save the export')),
+        ),
+      );
+    }
+  }
 
   String csv(String text) {
     final clean = RegExp(r'^[\s]*[=+@-]').hasMatch(text) ? "'$text" : text;
@@ -664,13 +713,17 @@ class _ExportState extends State<_Export> {
             SectionLabel(
               context.l('${widget.format} エクスポート', 'Export ${widget.format}'),
             ),
-            if (widget.workspace.rows(Kind.studyDeck).isNotEmpty)
-              Text(
-                context.l(
-                  '単語帳は暗記画面から書き出せます。',
-                  'Export decks from the Study screen.',
-                ),
-              ),
+            Text(
+              widget.format == 'JSON'
+                  ? context.l(
+                      '学習履歴と設定を含む現在のデータを書き出します。完全復元には対応していません。',
+                      'Includes current records, study history and settings. Full restore is unavailable.',
+                    )
+                  : context.l(
+                      'タイトルと日付の一覧です。学習データと本文は JSON で書き出せます。',
+                      'Lists titles and dates. Export JSON for study data and full record contents.',
+                    ),
+            ),
             if (snapshot.hasError)
               Text(
                 context.l('すべてのデータを取得できませんでした', 'Could not fetch all records'),
@@ -682,7 +735,9 @@ class _ExportState extends State<_Export> {
                 constraints: const BoxConstraints(maxHeight: 240),
                 child: SingleChildScrollView(
                   child: SelectableText(
-                    content,
+                    content.length > 12000
+                        ? '${content.substring(0, 12000)}…'
+                        : content,
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 12,
@@ -691,6 +746,11 @@ class _ExportState extends State<_Export> {
                 ),
               ),
               const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => save(content),
+                icon: const Icon(Icons.download_rounded, size: 17),
+                label: Text(context.l('ファイルに保存', 'Save as file')),
+              ),
               FilledButton.icon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: content));

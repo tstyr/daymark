@@ -121,7 +121,8 @@ reset role;
 
 delete from auth.users where id='10000000-0000-4000-8000-000000000001';
 do $$ begin
-  if (select count(*) from public.workspace_records) <> 0 or (select count(*) from public.focus_sessions) <> 0 then
+  if exists (select from public.workspace_records where user_id='10000000-0000-4000-8000-000000000001') or
+     exists (select from public.focus_sessions where user_id='10000000-0000-4000-8000-000000000001') then
     raise exception 'owner deletion did not remove app records';
   end if;
 end $$;

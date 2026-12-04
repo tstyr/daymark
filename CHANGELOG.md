@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1-alpha.1
+
+- Added separate official and demo release candidate builds for Web, Windows and Android.
+- Added on-device JSON export of the workspace, including study history, and file saving for exports.
+- Prevented sync from recreating the device cache after account deletion.
+- Added independent Calendar and Tasks controls, indexed incremental workspace polling and configurable per-account storage quotas.
+- Added release packaging, repository support templates and hosted operations and service policy drafts.
+
 ## 0.2.0
 
 - Added study decks, AI-assisted imports, flashcards, quizzes, spaced reviews and exam plans.

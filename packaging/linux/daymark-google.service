@@ -11,7 +11,7 @@ EnvironmentFile=/etc/daymark/google.env
 EnvironmentFile=-/etc/daymark/sync-google.env
 Environment=DENO_DIR=/var/cache/daymark-google
 CacheDirectory=daymark-google
-ExecStart=/opt/daymark-db/deno-v2.9.8/deno run --cached-only --no-prompt --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,DAYMARK_WEB_ORIGINS,DAYMARK_GOOGLE_CLIENT_ID,DAYMARK_GOOGLE_CLIENT_SECRET,DAYMARK_GOOGLE_REDIRECT_URL,DAYMARK_GOOGLE_TOKEN_KEY --allow-net=127.0.0.1:18376,127.0.0.1:18377,oauth2.googleapis.com,openidconnect.googleapis.com,www.googleapis.com,tasks.googleapis.com /opt/daymark-db/app/packaging/linux/google-server.ts
+ExecStart=/opt/daymark-db/deno-v2.9.8/deno run --cached-only --no-prompt --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,DAYMARK_WEB_ORIGINS,DAYMARK_GOOGLE_CLIENT_ID,DAYMARK_GOOGLE_CLIENT_SECRET,DAYMARK_GOOGLE_REDIRECT_URL,DAYMARK_GOOGLE_TOKEN_KEY,DAYMARK_GOOGLE_CALENDAR_ENABLED,DAYMARK_GOOGLE_TASKS_ENABLED --allow-net=127.0.0.1:18376,127.0.0.1:18377,oauth2.googleapis.com,openidconnect.googleapis.com,www.googleapis.com,tasks.googleapis.com /opt/daymark-db/app/packaging/linux/google-server.ts
 Restart=on-failure
 RestartSec=4s
 MemoryHigh=80M

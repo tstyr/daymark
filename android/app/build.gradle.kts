@@ -19,6 +19,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        val demo = providers.environmentVariable("DAYMARK_ANDROID_DEMO").orNull == "true"
+        if (demo) applicationIdSuffix = ".demo"
+        manifestPlaceholders["daymarkName"] = if (demo) "Daymark Demo" else "Daymark"
+        manifestPlaceholders["daymarkOAuthScheme"] =
+            if (demo) "dev.daymark.demo" else "dev.daymark.app"
     }
 
     val releaseStore = providers.environmentVariable("DAYMARK_ANDROID_KEYSTORE").orNull

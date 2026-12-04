@@ -5,7 +5,10 @@ import 'platform_connection.dart'
     if (dart.library.js_interop) 'platform_connection_web.dart';
 
 abstract final class AppConfig {
-  static const version = '0.2.0';
+  static const version = '0.2.1-alpha.1';
+  static const official =
+      String.fromEnvironment('DAYMARK_DISTRIBUTION') == 'official';
+  static const repositoryUrl = 'https://github.com/tstyr/daymark';
   static const name = String.fromEnvironment(
     'DAYMARK_NAME',
     defaultValue: 'Daymark',
@@ -15,11 +18,24 @@ abstract final class AppConfig {
   static String? _localUrl, _localKey;
   static bool _realtimeEnabled = const bool.fromEnvironment(
     'DAYMARK_REALTIME_ENABLED',
-    defaultValue: true,
+    defaultValue: !official,
+  );
+  static bool _calendarEnabled = const bool.fromEnvironment(
+    'DAYMARK_GOOGLE_CALENDAR_ENABLED',
+    defaultValue: !official,
+  );
+  static bool _tasksEnabled = const bool.fromEnvironment(
+    'DAYMARK_GOOGLE_TASKS_ENABLED',
+    defaultValue: !official,
   );
   static bool _googleLoginEnabled = true;
   static bool get realtimeEnabled => _realtimeEnabled;
   static bool get googleLoginEnabled => _googleLoginEnabled;
+  static bool googleSyncEnabled(String service) => switch (service) {
+    'calendar' => _calendarEnabled,
+    'tasks' => _tasksEnabled,
+    _ => false,
+  };
   static String get supabaseUrl => _localUrl ?? _builtUrl;
   static String get publishableKey => _localKey ?? _builtKey;
   static const privacyUrl = String.fromEnvironment('DAYMARK_PRIVACY_URL');
@@ -43,6 +59,9 @@ abstract final class AppConfig {
         _localKey = key;
         _realtimeEnabled = json['realtime'] != false;
         _googleLoginEnabled = json['googleLoginEnabled'] != false;
+        _calendarEnabled =
+            _calendarEnabled && json['googleCalendarEnabled'] != false;
+        _tasksEnabled = _tasksEnabled && json['googleTasksEnabled'] != false;
       }
     } on FormatException {
       // Invalid local settings leave the sign-in screen unconfigured.

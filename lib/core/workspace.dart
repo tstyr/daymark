@@ -75,10 +75,12 @@ class Workspace extends ChangeNotifier {
   Timer? _refresh;
   Timer? _poll;
   Duration _retry = const Duration(seconds: 2);
-  DateTime? _studyReviewsThrough;
+  final _syncedThrough = <Kind, DateTime>{};
   bool _disposed = false;
   bool _working = false;
   bool _dirty = false;
+  bool _syncClockAvailable = true;
+  bool _cacheDisabled = false;
   DateTime? _nextExternalSync;
   bool ready = false;
   bool offline = false;
@@ -116,9 +118,16 @@ class Workspace extends ChangeNotifier {
         if (_disposed) return;
         if (raw != null) {
           final disk = jsonDecode(raw) as Map<String, dynamic>;
-          _studyReviewsThrough = DateTime.tryParse(
-            disk['studyReviewsThrough'] as String? ?? '',
-          );
+          final savedCursors = disk['syncedThrough'] as Map? ?? {};
+          for (final kind in Kind.values) {
+            final cursor = DateTime.tryParse(
+              savedCursors[kind.name] as String? ??
+                  (kind == Kind.studyReview
+                      ? disk['studyReviewsThrough'] as String? ?? ''
+                      : ''),
+            );
+            if (cursor != null) _syncedThrough[kind] = cursor;
+          }
           for (final json in disk['rows'] as List) {
             final row = Record.fromJson(Map<String, dynamic>.from(json as Map));
             _server[row.id] = row;
@@ -170,10 +179,10 @@ class Workspace extends ChangeNotifier {
   Future<List<Record>> exportRows() async {
     if (!demo) {
       load(Kind.values);
-      await sync();
       while (_working && !_disposed) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
+      await sync();
       if (_disposed || offline) throw StateError('Workspace unavailable');
     }
     return [for (final kind in Kind.values) ...rows(kind, archived: true)];
@@ -181,11 +190,13 @@ class Workspace extends ChangeNotifier {
 
   Future<void> clearCache({bool force = false}) async {
     if (demo || (_queue.isNotEmpty && !force)) return;
+    // An in-flight sync may finish after account deletion.
+    if (force) _cacheDisabled = true;
     await _stored;
     await _storage.delete(key: _key);
     if (!force) {
       _server.clear();
-      _studyReviewsThrough = null;
+      _syncedThrough.clear();
       _notify();
       await sync();
     }
@@ -304,7 +315,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (demo || _disposed || !ready) return;
+    if (demo || _disposed || _cacheDisabled || !ready) return;
     if (_working) {
       _dirty = true;
       return;
@@ -394,14 +405,27 @@ class Workspace extends ChangeNotifier {
         await _persist();
       }
 
+      DateTime? serverTime;
+      if (_syncClockAvailable) {
+        try {
+          final value = await client!
+              .rpc('workspace_sync_time')
+              .timeout(const Duration(seconds: 12));
+          serverTime = DateTime.parse(value as String);
+        } on PostgrestException catch (error) {
+          if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+          // Older self-hosted servers can still sync using record timestamps.
+          _syncClockAvailable = false;
+        }
+      }
       for (final kind in _activeKinds.toList()) {
         const pageSize = 300;
-        final reviewHistory = kind == Kind.studyReview;
-        final after = reviewHistory
-            ? _studyReviewsThrough?.subtract(const Duration(minutes: 15))
-            : null;
-        var through = _studyReviewsThrough;
-        for (var start = 0; ; start += pageSize) {
+        final through = _syncedThrough[kind];
+        // Overlap catches updates committed after the previous read.
+        final after = through?.subtract(const Duration(minutes: 15));
+        var latest = through;
+        String? pageTime, pageId;
+        while (true) {
           var query = client!
               .from('workspace_records')
               .select('id,kind,payload,version,deleted_at,updated_at')
@@ -410,11 +434,15 @@ class Workspace extends ChangeNotifier {
           if (after != null) {
             query = query.gte('updated_at', after.toUtc().toIso8601String());
           }
-          final ordered = reviewHistory
-              ? query.order('updated_at').order('id')
-              : query.order('id');
-          final results = await ordered
-              .range(start, start + pageSize - 1)
+          if (pageTime != null) {
+            query = query.or(
+              'updated_at.gt.$pageTime,and(updated_at.eq.$pageTime,id.gt.$pageId)',
+            );
+          }
+          final results = await query
+              .order('updated_at')
+              .order('id')
+              .limit(pageSize)
               .timeout(const Duration(seconds: 12));
           if (_disposed) return;
           for (final result in results) {
@@ -422,19 +450,22 @@ class Workspace extends ChangeNotifier {
             if ((_server[row.id]?.version ?? 0) <= row.version) {
               _server[row.id] = row;
             }
-            if (reviewHistory) {
-              final updated = DateTime.tryParse(
-                result['updated_at'] as String? ?? '',
-              );
-              if (updated != null &&
-                  (through == null || updated.isAfter(through))) {
-                through = updated;
-              }
+            final updated = DateTime.parse(result['updated_at'] as String);
+            if (latest == null || updated.isAfter(latest)) {
+              latest = updated;
             }
           }
           if (results.length < pageSize) break;
+          pageTime = DateTime.parse(
+            results.last['updated_at'] as String,
+          ).toUtc().toIso8601String();
+          pageId = results.last['id'] as String;
         }
-        if (reviewHistory) _studyReviewsThrough = through;
+        if (serverTime != null &&
+            (latest == null || serverTime.isAfter(latest))) {
+          latest = serverTime;
+        }
+        if (latest != null) _syncedThrough[kind] = latest;
       }
       offline = false;
       lastSync = DateTime.now();
@@ -461,12 +492,14 @@ class Workspace extends ChangeNotifier {
   Future<void> _syncExternal() async {
     for (final service in ['calendar', 'tasks']) {
       if (_disposed) return;
+      if (!AppConfig.googleSyncEnabled(service)) continue;
       try {
         final response = await client!.functions
             .invoke('google/status', body: {'service': service})
             .timeout(const Duration(seconds: 10));
         if (_disposed) return;
-        if (response.data case final Map status when status['linked'] == true) {
+        if (response.data case final Map status
+            when status['linked'] == true && status['available'] != false) {
           await client!.functions
               .invoke('google/sync', body: {'service': service})
               .timeout(const Duration(seconds: 55));
@@ -478,7 +511,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> syncGoogleSoon(String service) async {
-    if (demo || _disposed) return;
+    if (demo || _disposed || !AppConfig.googleSyncEnabled(service)) return;
     try {
       await client!.functions
           .invoke('google/sync', body: {'service': service})
@@ -496,9 +529,12 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> _persist() {
-    if (demo || _disposed) return Future.value();
+    if (demo || _disposed || _cacheDisabled) return Future.value();
     final snapshot = jsonEncode({
-      'studyReviewsThrough': _studyReviewsThrough?.toUtc().toIso8601String(),
+      'syncedThrough': {
+        for (final entry in _syncedThrough.entries)
+          entry.key.name: entry.value.toUtc().toIso8601String(),
+      },
       'rows': _server.values.map((row) => row.toJson()).toList(),
       'queue': _queue.map((m) => m.toJson()).toList(),
     });
