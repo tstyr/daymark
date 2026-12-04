@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-alpha.1 — release candidate
+## 0.3.0-alpha.1
 
 - Added feature controls, ordered navigation and more options for Today.
 - Added Android bottom-bar pins, responsive layouts, AMOLED and device colors, a focus shortcut and tile, and incoming study files.

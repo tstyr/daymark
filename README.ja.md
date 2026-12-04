@@ -2,7 +2,7 @@
 
 Daymark はタスク、カレンダー、ノート、集中タイマー、暗記をひとつにまとめたオープンソースのワークスペースです。Web・Windows・Android に対応します。
 
-[Web デモを試す](https://daymark.hakaa.dev/demo/) · [Public Alpha をダウンロード](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) · [English](README.md)
+[Web デモを試す](https://daymark.hakaa.dev/demo/) · [Public Alpha をダウンロード](https://github.com/tstyr/daymark/releases/tag/v0.3.0-alpha.1) · [English](README.md)
 
 ![サンプルのタスクや予定が並ぶ「今日」画面](docs/screenshots/today.png)
 
@@ -10,7 +10,7 @@ Daymark はタスク、カレンダー、ノート、集中タイマー、暗記
 
 デモは架空のデータで動き、ログインやサーバー構築は不要です。[公式ワークスペース](https://daymark.hakaa.dev/) は登録済みのテストアカウント向けに同じ Alpha 版を提供しています。公式環境での Calendar・Tasks 同期は停止中です。
 
-次期 Modular Workspace の開発ブランチでは、機能管理、インストール可能なWeb版、暗記の差分取り込み、宣言型の拡張機能を追加しています。候補版の仕様は [Android](docs/android.md)、[オフライン](docs/offline.md)、[プラグイン開発](docs/plugin-development.md) を参照してください。
+Modular Workspace では、機能管理、インストール可能なWeb版、暗記の差分取り込み、宣言型の拡張機能を追加しています。公開版の仕様は [Android](docs/android.md)、[オフライン](docs/offline.md)、[プラグイン開発](docs/plugin-development.md) を参照してください。
 
 ## 主な機能
 
@@ -22,7 +22,7 @@ Daymark はタスク、カレンダー、ノート、集中タイマー、暗記
 | プラットフォーム | 利用方法 |
 | --- | --- |
 | Web | PC やモバイルブラウザーでデモを試せます。 |
-| Windows | Windows 10・11 の x64 向けにポータブルデモ ZIP と MSI を配布しています。どちらも未署名です。 |
+| Windows | Windows 10・11 の x64 向けにポータブル ZIP と MSI を配布しています。どちらも未署名です。 |
 | Android | Android 8.0 以降の ARM64 スマートフォン・タブレット向けに署名済み APK を配布しています。 |
 
 ## AI 教材の取り込み
@@ -33,7 +33,7 @@ Daymark はタスク、カレンダー、ノート、集中タイマー、暗記
 
 **Android**
 
-1. [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) から `Daymark-0.2.1-alpha.1-Android-arm64.apk` と `SHA256SUMS-Android.txt` をダウンロードし、APK の SHA-256 を一覧と照合します。
+1. [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.3.0-alpha.1) から `Daymark-0.3.0-alpha.1-Android-arm64.apk` と `SHA256SUMS.txt` をダウンロードし、APK の SHA-256 を一覧と照合します。
 2. ブラウザーかファイル管理アプリから APK を開きます。端末から求められた場合は、そのアプリからのインストールを許可します。インストール後は許可をオフに戻せます。
 3. 更新は、インストール済みのアプリを残したまま新しい APK を開きます。配布版のアプリ ID は `dev.daymark.daymark` で、更新も同じ鍵で署名します。署名が異なる開発版には上書きできません。開発版を削除する場合は、先に必要なデータを書き出してください。
 
@@ -41,7 +41,7 @@ Android の Alpha は Google ログイン画面から始まります。公式ワ
 
 **Windows**
 
-Windows 10・11 の x64 でポータブルデモ ZIP を展開し、DLL やデータフォルダーと同じ場所にある `daymark.exe` を起動します。インストーラーを使う場合は、Windows Sandbox で検証済みのデモ MSI も利用できます。実行ファイルと MSI は未署名のため、Windows が警告を表示する場合があります。照合コマンドは [配布物の手順](docs/install-alpha.md) に記載しています。
+Windows 10・11 の x64 でポータブル ZIP を展開し、DLL やデータフォルダーと同じ場所にある `daymark.exe` を起動します。インストーラーを使う場合は、Windows Sandbox で検証済みのMSI も利用できます。実行ファイルと MSI は未署名のため、Windows が警告を表示する場合があります。照合コマンドは [配布物の手順](docs/install-alpha.md) に記載しています。
 
 ## ソースから動かす
 

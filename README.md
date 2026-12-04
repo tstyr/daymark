@@ -2,7 +2,7 @@
 
 Daymark brings tasks, a calendar, notes, focus timers and spaced-repetition study into one open-source workspace for Web, Windows and Android.
 
-[Try the Web demo](https://daymark.hakaa.dev/demo/) · [Download Public Alpha](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1) · [日本語](README.ja.md)
+[Try the Web demo](https://daymark.hakaa.dev/demo/) · [Download Public Alpha](https://github.com/tstyr/daymark/releases/tag/v0.3.0-alpha.1) · [日本語](README.ja.md)
 
 ![The Today view with sample tasks and appointments](docs/screenshots/today.png)
 
@@ -10,7 +10,7 @@ Daymark brings tasks, a calendar, notes, focus timers and spaced-repetition stud
 
 The demo uses sample data and needs neither a Google account nor a backend. The [hosted workspace for registered testers](https://daymark.hakaa.dev/) runs the same Alpha version. Calendar and Tasks sync are paused on the hosted service.
 
-The Modular Workspace development branch includes configurable features, installable Web builds, expanded study imports and a declarative extension API. See [Android](docs/android.md), [offline use](docs/offline.md), and [extension development](docs/plugin-development.md) for the candidate's behavior.
+Modular Workspace includes configurable features, installable Web builds, expanded study imports and a declarative extension API. See [Android](docs/android.md), [offline use](docs/offline.md), and [extension development](docs/plugin-development.md) for the release features.
 
 ## What you can do
 
@@ -22,7 +22,7 @@ The Modular Workspace development branch includes configurable features, install
 | Platform | Availability |
 | --- | --- |
 | Web | Run the browser demo on desktop or mobile. |
-| Windows | Download the x64 portable demo ZIP or the optional MSI for Windows 10 or 11. Both are unsigned. |
+| Windows | Download the x64 portable ZIP or the optional MSI for Windows 10 or 11. Both are unsigned. |
 | Android | Download the signed APK for ARM64 phones and tablets running Android 8.0 or later. |
 
 ## AI-assisted study imports
@@ -33,7 +33,7 @@ Generate a prompt in Study and use it with an AI service of your choice. You can
 
 **Android**
 
-1. Download `Daymark-0.2.1-alpha.1-Android-arm64.apk` and `SHA256SUMS-Android.txt` from [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.2.1-alpha.1). Compare the APK's SHA-256 hash with the manifest before opening it.
+1. Download `Daymark-0.3.0-alpha.1-Android-arm64.apk` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/tstyr/daymark/releases/tag/v0.3.0-alpha.1). Compare the APK's SHA-256 hash with the manifest before opening it.
 2. Open the APK from your browser or file manager. If Android prompts you, allow installations from that source and confirm. You can turn this permission off again afterward.
 3. For updates, open the new APK over the installed copy. Daymark releases use the package ID `dev.daymark.daymark` and the same signing key. A prior development build signed with another key cannot be updated in place. Export any data you need before removing such a build.
 
@@ -41,7 +41,7 @@ The Android Alpha opens at Google sign-in. The hosted workspace is limited to re
 
 **Windows**
 
-Extract the x64 portable demo ZIP on Windows 10 or 11 and open `daymark.exe` alongside its DLLs and data directory. You can also use the demo MSI, which was tested in Windows Sandbox. The executable and MSI are unsigned, so Windows may display a warning. See the [installation notes](docs/install-alpha.md) for checksum commands.
+Extract the x64 portable ZIP on Windows 10 or 11 and open `daymark.exe` alongside its DLLs and data directory. You can also use the MSI, which was tested in Windows Sandbox. The executable and MSI are unsigned, so Windows may display a warning. See the [installation notes](docs/install-alpha.md) for checksum commands.
 
 ## Run from source
 
