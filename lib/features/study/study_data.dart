@@ -37,8 +37,12 @@ class StudyLibrary {
         ..sort((a, b) => a.number('position').compareTo(b.number('position')));
 
   DateTime? exam(Record deck) {
+    final plan = plans
+        .where((row) => row.string('studyDeckId') == deck.id)
+        .firstOrNull;
     final deadline = workspace.get(deck.string('studyDeadlineId'));
-    return (deadline != null && !deadline.deleted
+    return plan?.time('exam') ??
+        (deadline != null && !deadline.deleted
             ? deadline.time('due') ?? deadline.time('date')
             : null) ??
         deck.time('exam');

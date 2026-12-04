@@ -34,7 +34,7 @@ Future<void> openStudySession(
   final library = StudyLibrary(workspace);
   final mode = await editor<Map<String, dynamic>>(
     context,
-    _SessionOptions(deck, exam: exam),
+    _SessionOptions(deck, includeAllCards: task != null),
   );
   if (mode == null || !context.mounted) return;
   final queue =
@@ -74,15 +74,16 @@ Future<void> openStudySession(
 }
 
 class _SessionOptions extends StatefulWidget {
-  const _SessionOptions(this.deck, {required this.exam});
+  const _SessionOptions(this.deck, {required this.includeAllCards});
   final Record deck;
-  final bool exam;
+  final bool includeAllCards;
   @override
   State<_SessionOptions> createState() => _SessionOptionsState();
 }
 
 class _SessionOptionsState extends State<_SessionOptions> {
-  String mode = 'flash', filter = 'daily';
+  String mode = 'flash';
+  late String filter = widget.includeAllCards ? 'all' : 'daily';
   bool random = false, reverse = false, detailed = true;
   bool ignoreCase = false, ignoreWidth = false, ignoreSpace = false;
 

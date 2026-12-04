@@ -210,12 +210,13 @@ class _StudyBodyState extends ConsumerState<StudyBody> {
           deck.change({'studyDeadlineId': deadline.id}),
         ]);
       case 'task':
-        final pending = library.queue(deck, 'daily', DateTime.now()).length;
+        final goal = await _studyTaskGoal(context, deck, library);
+        if (!mounted || goal == null) return;
         final task = Record.create(Kind.task, {
           'title': context.l('暗記 · ${deck.title}', 'Study · ${deck.title}'),
           'date': dayKey(DateTime.now()),
           'studyDeckId': deck.id,
-          'studyGoal': pending,
+          'studyGoal': goal,
           'studyProgress': 0,
           'done': false,
         });
@@ -471,6 +472,8 @@ class _StudyBodyState extends ConsumerState<StudyBody> {
                         ])
                           PopupMenuItem(
                             value: key,
+                            enabled:
+                                key != 'task' || all.any(library.available),
                             child: Text(context.l(ja, en)),
                           ),
                       ],
@@ -669,6 +672,55 @@ class _StudyBodyState extends ConsumerState<StudyBody> {
       ],
     );
   }
+}
+
+Future<int?> _studyTaskGoal(
+  BuildContext context,
+  Record deck,
+  StudyLibrary library,
+) {
+  final count = library.cardsOf(deck).where(library.available).length;
+  if (count == 0) return Future.value();
+  final daily = library.queue(deck, 'daily', DateTime.now()).length;
+  final form = GlobalKey<FormState>();
+  var goal = daily.clamp(1, count);
+  return showDialog<int>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l('学習タスクを作成', 'Create study task')),
+      content: Form(
+        key: form,
+        child: TextFormField(
+          autofocus: true,
+          initialValue: '$goal',
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: context.l('目標カード数', 'Target cards'),
+          ),
+          validator: (text) {
+            final value = int.tryParse(text?.trim() ?? '');
+            if (value == null || value < 1 || value > count) {
+              return context.l('1〜$count 枚を入力してください', 'Enter 1–$count cards');
+            }
+            goal = value;
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.l('キャンセル', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (form.currentState!.validate()) Navigator.pop(context, goal);
+          },
+          child: Text(context.l('作成', 'Create')),
+        ),
+      ],
+    ),
+  );
 }
 
 class StudyOverview extends StatelessWidget {

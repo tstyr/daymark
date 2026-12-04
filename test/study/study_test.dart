@@ -162,6 +162,21 @@ void main() {
     },
   );
 
+  test('the study overview uses a saved exam plan date', () {
+    final deck = Record.create(Kind.studyDeck, {
+      'title': 'A',
+      'exam': '2026-12-09',
+    });
+    final plan = Record.create(Kind.studyPlan, {
+      'title': 'A',
+      'studyDeckId': deck.id,
+      'exam': '2026-12-11',
+    });
+    final workspace = Workspace.demo([deck, plan]);
+    addTearDown(workspace.dispose);
+    expect(StudyLibrary(workspace).exam(deck), DateTime(2026, 12, 11));
+  });
+
   test('deterministic review delay and local-date exam recalc', () {
     final start = DateTime.utc(2026, 12, 4, 16);
     expect(
