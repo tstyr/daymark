@@ -66,8 +66,8 @@ class Workspace extends ChangeNotifier {
   Workspace.cloud(
     this.client,
     this.owner, {
-    WorkspaceStorage storage = const SecureWorkspaceStorage(),
-  }) : _storage = storage;
+    this._storage = const SecureWorkspaceStorage(),
+  });
 
   final SupabaseClient? client;
   final String owner;

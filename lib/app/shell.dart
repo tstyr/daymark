@@ -71,8 +71,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
           builder: (_) => StudyImportView(workspace, initialSource: text),
         ),
       );
-      if (mounted && result != null)
+      if (mounted && result != null) {
         go(WorkspacePage.study, deck: result.$1.id);
+      }
     });
   }
 

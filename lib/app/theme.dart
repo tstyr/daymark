@@ -118,13 +118,9 @@ ThemeData daymarkTheme(
       ? null
       : Color(int.parse('ff${extensionAccent.substring(1)}', radix: 16));
   final hsl = custom == null ? null : HSLColor.fromColor(custom);
-  final adjusted = hsl == null
-      ? null
-      : hsl
-            .withLightness(
-              hsl.lightness.clamp(dark ? .62 : .23, dark ? .82 : .37),
-            )
-            .toColor();
+  final adjusted = hsl
+      ?.withLightness(hsl.lightness.clamp(dark ? .62 : .23, dark ? .82 : .37))
+      .toColor();
   final p = Palette.mode(
     dark,
     accent,

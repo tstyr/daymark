@@ -6,6 +6,8 @@ Daymark はタスク、カレンダー、ノート、集中タイマー、暗記
 
 ![サンプルのタスクや予定が並ぶ「今日」画面](docs/screenshots/today.png)
 
+[スマートフォン幅の暗記画面](docs/screenshots/workspace-study-mobile.png)
+
 デモは架空のデータで動き、ログインやサーバー構築は不要です。[公式ワークスペース](https://daymark.hakaa.dev/) は登録済みのテストアカウント向けに同じ Alpha 版を提供しています。公式環境での Calendar・Tasks 同期は停止中です。
 
 次期 Modular Workspace の開発ブランチでは、機能管理、インストール可能なWeb版、暗記の差分取り込み、宣言型の拡張機能を追加しています。候補版の仕様は [Android](docs/android.md)、[オフライン](docs/offline.md)、[プラグイン開発](docs/plugin-development.md) を参照してください。

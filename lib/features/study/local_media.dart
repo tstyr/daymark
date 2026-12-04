@@ -50,18 +50,20 @@ class StudyMediaStore {
       if (data == null) {
         files.remove('$card:$kind');
       } else {
-        if (data.length > maxFile)
+        if (data.length > maxFile) {
           throw const FormatException('File exceeds 512 KiB');
+        }
         files['$card:$kind'] = base64Encode(data);
       }
       final raw = jsonEncode(files);
-      if (raw.length > maxEncoded)
+      if (raw.length > maxEncoded) {
         throw const FormatException('Device attachment storage is full');
+      }
       await _storage.write(_key, raw);
     });
     _writes = operation.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     return operation;
   }
@@ -106,16 +108,18 @@ class _StudyMediaState extends State<StudyMedia> {
       store.get(widget.card, 'image'),
       store.get(widget.card, 'audio'),
     ]);
-    if (mounted)
+    if (mounted) {
       setState(() {
         image = files[0];
         audio = files[1];
       });
+    }
   }
 
   void _notice(String text) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   Future<void> _change(String kind, {bool remove = false}) async {
@@ -138,10 +142,11 @@ class _StudyMediaState extends State<StudyMedia> {
           final codec = await ui.instantiateImageCodecWithSize(
             buffer,
             getTargetSize: (width, height) {
-              if (width > 4096 || height > 4096)
+              if (width > 4096 || height > 4096) {
                 throw const FormatException(
                   'Image dimensions exceed 4096 pixels',
                 );
+              }
               return const ui.TargetImageSize(width: 480);
             },
           );
@@ -154,8 +159,9 @@ class _StudyMediaState extends State<StudyMedia> {
     } on FormatException catch (error) {
       _notice(error.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _notice(context.l('添付を保存できませんでした', 'Could not save the attachment'));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -172,8 +178,9 @@ class _StudyMediaState extends State<StudyMedia> {
         await player.play(BytesSource(data));
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _notice(context.l('この形式を再生できません', 'This audio format could not play'));
+      }
     }
   }
 
