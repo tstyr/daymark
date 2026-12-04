@@ -3,12 +3,14 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
 import 'modules.dart';
+import 'reconnect.dart' if (dart.library.js_interop) 'reconnect_web.dart';
 import 'record.dart';
+import 'workspace_storage.dart';
 
 final workspaceProvider = ChangeNotifierProvider<Workspace>(
   (ref) => throw StateError('Workspace required'),
@@ -43,16 +45,33 @@ class Mutation {
   };
 }
 
+enum WorkspaceSync {
+  clean,
+  pending,
+  syncing,
+  conflict,
+  offline,
+  error,
+  storageError,
+}
+
 class Workspace extends ChangeNotifier {
-  Workspace.demo(Iterable<Record> seed) : client = null, owner = 'demo' {
+  Workspace.demo(Iterable<Record> seed)
+    : client = null,
+      owner = 'demo',
+      _storage = const SecureWorkspaceStorage() {
     _server.addEntries(seed.map((row) => MapEntry(row.id, row)));
   }
 
-  Workspace.cloud(this.client, this.owner);
+  Workspace.cloud(
+    this.client,
+    this.owner, {
+    WorkspaceStorage storage = const SecureWorkspaceStorage(),
+  }) : _storage = storage;
 
   final SupabaseClient? client;
   final String owner;
-  final _storage = const FlutterSecureStorage();
+  final WorkspaceStorage _storage;
   final _server = <String, Record>{};
   final _queue = <Mutation>[];
   final conflicts = <String, Record?>{};
@@ -75,6 +94,7 @@ class Workspace extends ChangeNotifier {
   Future<void> _stored = Future.value();
   Timer? _refresh;
   Timer? _poll;
+  void Function()? _stopReconnect;
   Duration _retry = const Duration(seconds: 2);
   final _syncedThrough = <Kind, DateTime>{};
   bool _disposed = false;
@@ -85,11 +105,27 @@ class Workspace extends ChangeNotifier {
   DateTime? _nextExternalSync;
   bool ready = false;
   bool offline = false;
+  bool _networkError = false;
   bool storageError = false;
   DateTime? lastSync;
 
   bool get demo => client == null;
   int get pending => _queue.length;
+  WorkspaceSync get syncStatus => switch ((
+    storageError,
+    conflicts.isNotEmpty,
+    _working,
+    offline,
+    pending,
+  )) {
+    (true, _, _, _, _) => WorkspaceSync.storageError,
+    (_, true, _, _, _) => WorkspaceSync.conflict,
+    (_, _, true, _, _) => WorkspaceSync.syncing,
+    (_, _, _, true, _) =>
+      _networkError ? WorkspaceSync.offline : WorkspaceSync.error,
+    (_, _, _, _, > 0) => WorkspaceSync.pending,
+    _ => WorkspaceSync.clean,
+  };
   String get _key => 'daymark.workspace.v1.$owner';
 
   Record? get(String id) =>
@@ -116,7 +152,7 @@ class Workspace extends ChangeNotifier {
   Future<void> start() async {
     if (!demo) {
       try {
-        final raw = await _storage.read(key: _key);
+        final raw = await _storage.read(_key);
         if (_disposed) return;
         if (raw != null) {
           final disk = jsonDecode(raw) as Map<String, dynamic>;
@@ -140,6 +176,16 @@ class Workspace extends ChangeNotifier {
                   Mutation.fromJson(Map<String, dynamic>.from(json as Map)),
             ),
           );
+          final savedConflicts = disk['conflicts'] as Map? ?? const {};
+          for (final entry in savedConflicts.entries) {
+            if (entry.key case final String id
+                when _queue.any((mutation) => mutation.record.id == id)) {
+              final row = entry.value;
+              conflicts[id] = row == null
+                  ? null
+                  : Record.fromJson(Map<String, dynamic>.from(row as Map));
+            }
+          }
         }
       } catch (_) {
         storageError = true;
@@ -175,6 +221,7 @@ class Workspace extends ChangeNotifier {
         const Duration(minutes: 2),
         (_) => unawaited(sync()),
       );
+      _stopReconnect = watchReconnect(() => _schedule(Duration.zero));
     }
     ready = true;
     _notify();
@@ -203,7 +250,7 @@ class Workspace extends ChangeNotifier {
     // An in-flight sync may finish after account deletion.
     if (force) _cacheDisabled = true;
     await _stored;
-    await _storage.delete(key: _key);
+    await _storage.remove(_key);
     if (!force) {
       _server.clear();
       _syncedThrough.clear();
@@ -331,6 +378,7 @@ class Workspace extends ChangeNotifier {
       return;
     }
     _working = true;
+    _notify();
     _refresh?.cancel();
     try {
       await _stored;
@@ -480,6 +528,7 @@ class Workspace extends ChangeNotifier {
         if (latest != null) _syncedThrough[kind] = latest;
       }
       offline = false;
+      _networkError = false;
       lastSync = DateTime.now();
       if (_nextExternalSync == null || lastSync!.isAfter(_nextExternalSync!)) {
         _nextExternalSync = lastSync!.add(const Duration(minutes: 5));
@@ -487,8 +536,10 @@ class Workspace extends ChangeNotifier {
       }
       _retry = const Duration(seconds: 2);
       await _persist();
-    } catch (_) {
+    } catch (error) {
       offline = true;
+      _networkError =
+          error is TimeoutException || error is http.ClientException;
       _schedule(_retry);
       _retry = Duration(seconds: (_retry.inSeconds * 2).clamp(2, 120));
     } finally {
@@ -554,10 +605,13 @@ class Workspace extends ChangeNotifier {
       },
       'rows': _server.values.map((row) => row.toJson()).toList(),
       'queue': _queue.map((m) => m.toJson()).toList(),
+      'conflicts': {
+        for (final entry in conflicts.entries) entry.key: entry.value?.toJson(),
+      },
     });
     _stored = _stored.then((_) async {
       try {
-        await _storage.write(key: _key, value: snapshot);
+        await _storage.write(_key, snapshot);
         storageError = false;
       } catch (_) {
         storageError = true;
@@ -577,6 +631,7 @@ class Workspace extends ChangeNotifier {
     _disposed = true;
     _refresh?.cancel();
     _poll?.cancel();
+    _stopReconnect?.call();
     if (_channel != null) unawaited(client!.removeChannel(_channel!));
     super.dispose();
   }

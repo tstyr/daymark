@@ -15,6 +15,8 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from configure_pwa import configure_pwa
+
 
 ROOT = Path(__file__).resolve().parents[1]
 OFFICIAL_SITE = "https://daymark.hakaa.dev"
@@ -212,6 +214,7 @@ def package_web(flutter, flags, scratch, output, prefix, version, distribution):
     for path in ("index.html", "main.dart.js", "canvaskit/canvaskit.wasm"):
         if not (payload / path).is_file():
             raise ValueError(f"Missing Web asset: {path}")
+    configure_pwa(payload, demo=distribution == "demo")
     copy_notice(payload, version, distribution, "Static Web package. Verify the archive checksum before deploying.")
     zip_tree(payload, output / f"{prefix}-Web.zip")
 

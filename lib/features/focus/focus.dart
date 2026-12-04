@@ -71,6 +71,8 @@ class FocusController extends ChangeNotifier {
   bool _disposed = false;
   bool _reading = false;
   bool _hydrated = false;
+  bool _cacheDisabled = false;
+  Future<void> _stored = Future.value();
   int? _lastAdvance;
   Map<String, dynamic>? _unconfirmed;
 
@@ -94,6 +96,11 @@ class FocusController extends ChangeNotifier {
         _unconfirmed = (cached['operation'] as Map?)?.cast<String, dynamic>();
         final state = (cached['timer'] as Map?)?.cast<String, dynamic>();
         if (state != null) timer = FocusState(state);
+        entries.addAll(
+          (cached['history'] as List? ?? const []).whereType<Map>().map(
+            (item) => item.cast<String, dynamic>(),
+          ),
+        );
         _project();
         _notify();
       }
@@ -192,6 +199,7 @@ class FocusController extends ChangeNotifier {
       entries
         ..clear()
         ..addAll(count);
+      unawaited(_cache());
       _notify();
     } catch (_) {
       // The last successfully fetched history remains available.
@@ -291,15 +299,27 @@ class FocusController extends ChangeNotifier {
   }
 
   Future<void> _cache() async {
-    if (_disposed || client == null) return;
-    try {
-      await _storage.write(
-        key: _key,
-        value: jsonEncode({'timer': timer?.json, 'operation': _unconfirmed}),
-      );
-    } catch (_) {
-      // Controls still reconcile with the server during the current run.
-    }
+    if (_disposed || client == null || _cacheDisabled) return;
+    final value = jsonEncode({
+      'timer': timer?.json,
+      'operation': _unconfirmed,
+      'history': entries.take(1000).toList(),
+    });
+    _stored = _stored.then((_) async {
+      try {
+        await _storage.write(key: _key, value: value);
+      } catch (_) {
+        // Controls still reconcile with the server during the current run.
+      }
+    });
+    await _stored;
+  }
+
+  Future<void> clearAccountCache() async {
+    if (client == null) return;
+    _cacheDisabled = true;
+    await _stored;
+    await _storage.delete(key: _key);
   }
 
   void _project() {

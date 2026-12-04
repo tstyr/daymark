@@ -35,6 +35,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   WorkspacePage page = WorkspacePage.today;
   final _history = <(WorkspacePage, String?, String?)>[];
   final _scrollPositions = PageStorageBucket();
+  bool _openedDeepLink = false;
   String? projectId, selectedTask;
   String? studyDeck;
   bool slim = false, showRight = true, localSearch = false;
@@ -492,28 +493,33 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   }
 
   Widget _errorStatus(Workspace workspace) {
-    if (workspace.conflicts.isEmpty &&
-        workspace.pending == 0 &&
-        !workspace.offline &&
-        !workspace.storageError) {
+    final status = workspace.syncStatus;
+    if (status == WorkspaceSync.clean || workspace.demo)
       return const SizedBox.shrink();
-    }
-    final label = workspace.storageError
-        ? context.l('端末に変更を保存できません', 'Device storage write failed')
-        : workspace.conflicts.isNotEmpty
-        ? context.l(
-            '${workspace.conflicts.length} 件の同期競合',
-            '${workspace.conflicts.length} sync conflicts',
-          )
-        : workspace.offline
-        ? context.l(
-            'オフライン · ${workspace.pending} 件の未送信変更',
-            'Offline · ${workspace.pending} pending changes',
-          )
-        : context.l(
-            '${workspace.pending} 件を同期中',
-            'Syncing ${workspace.pending} changes',
-          );
+    final label = switch (status) {
+      WorkspaceSync.storageError => context.l(
+        '端末に変更を保存できません',
+        'Device storage write failed',
+      ),
+      WorkspaceSync.conflict => context.l(
+        '${workspace.conflicts.length} 件の同期競合',
+        '${workspace.conflicts.length} sync conflicts',
+      ),
+      WorkspaceSync.offline => context.l(
+        'オフライン · ${workspace.pending} 件の未送信変更',
+        'Offline · ${workspace.pending} pending changes',
+      ),
+      WorkspaceSync.syncing => context.l(
+        '${workspace.pending} 件を同期中',
+        'Syncing ${workspace.pending} changes',
+      ),
+      WorkspaceSync.pending => context.l('未同期の変更があります', 'Changes queued'),
+      WorkspaceSync.error => context.l(
+        'サーバーとの同期に失敗しました',
+        'Could not sync with the server',
+      ),
+      WorkspaceSync.clean => context.l('同期済み', 'Synced'),
+    };
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
       child: Group(
@@ -522,7 +528,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
           leading: Icon(Icons.sync_rounded, color: context.colors.warning),
           title: Text(label),
           trailing: TextButton(
-            onPressed: workspace.conflicts.isEmpty
+            onPressed: status == WorkspaceSync.syncing
+                ? null
+                : workspace.conflicts.isEmpty
                 ? workspace.sync
                 : () => editor<void>(context, _Conflicts(workspace)),
             child: Text(
@@ -539,6 +547,20 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   @override
   Widget build(BuildContext context) {
     final workspace = ref.watch(workspaceProvider);
+    if (kIsWeb && workspace.ready && !_openedDeepLink) {
+      _openedDeepLink = true;
+      final target = switch (Uri.base.queryParameters['view']) {
+        'study' => WorkspacePage.study,
+        'tasks' => WorkspacePage.tasks,
+        'focus' => WorkspacePage.focus,
+        _ => null,
+      };
+      if (target != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && page == WorkspacePage.today) go(target);
+        });
+      }
+    }
     final p = context.colors;
     final dimensions = MediaQuery.sizeOf(context);
     final android = !kIsWeb && Platform.isAndroid;

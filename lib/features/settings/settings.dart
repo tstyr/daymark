@@ -14,6 +14,7 @@ import '../../core/native_surface.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 import '../../design_system/components.dart';
+import '../focus/focus.dart';
 import '../focus/focus_view.dart';
 import '../today/today.dart';
 import 'google_record.dart';
@@ -218,11 +219,21 @@ class SettingsBody extends ConsumerWidget {
           group(context.l('アカウントと同期', 'Account and sync'), [
             ListTile(
               leading: const Icon(Icons.sync_rounded),
-              title: Text(
-                workspace.offline
-                    ? context.l('オフライン', 'Offline')
-                    : context.l('同期', 'Sync'),
-              ),
+              title: Text(switch (workspace.syncStatus) {
+                WorkspaceSync.clean =>
+                  workspace.lastSync == null
+                      ? context.l('同期', 'Sync')
+                      : context.l('同期済み', 'Synced'),
+                WorkspaceSync.pending => context.l('未同期', 'Pending'),
+                WorkspaceSync.syncing => context.l('同期中', 'Syncing'),
+                WorkspaceSync.conflict => context.l('同期競合', 'Sync conflict'),
+                WorkspaceSync.offline => context.l('オフライン', 'Offline'),
+                WorkspaceSync.error => context.l('同期エラー', 'Sync error'),
+                WorkspaceSync.storageError => context.l(
+                  '端末保存エラー',
+                  'Device storage error',
+                ),
+              }),
               subtitle: workspace.lastSync == null
                   ? null
                   : Text(
@@ -278,12 +289,16 @@ class SettingsBody extends ConsumerWidget {
                   ),
                 );
                 if (confirmed != true || !context.mounted) return;
+                final focus = ref.read(focusProvider);
                 try {
                   await workspace.client!.functions.invoke(
                     'google/delete-account',
                   );
                   try {
-                    await workspace.clearCache(force: true);
+                    await Future.wait([
+                      workspace.clearCache(force: true),
+                      focus.clearAccountCache(),
+                    ]);
                   } finally {
                     await logout();
                   }
