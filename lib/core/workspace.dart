@@ -80,6 +80,7 @@ class Workspace extends ChangeNotifier {
   bool _working = false;
   bool _dirty = false;
   bool _syncClockAvailable = true;
+  bool _cacheDisabled = false;
   DateTime? _nextExternalSync;
   bool ready = false;
   bool offline = false;
@@ -189,6 +190,8 @@ class Workspace extends ChangeNotifier {
 
   Future<void> clearCache({bool force = false}) async {
     if (demo || (_queue.isNotEmpty && !force)) return;
+    // An in-flight sync may finish after account deletion.
+    if (force) _cacheDisabled = true;
     await _stored;
     await _storage.delete(key: _key);
     if (!force) {
@@ -312,7 +315,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (demo || _disposed || !ready) return;
+    if (demo || _disposed || _cacheDisabled || !ready) return;
     if (_working) {
       _dirty = true;
       return;
@@ -526,7 +529,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> _persist() {
-    if (demo || _disposed) return Future.value();
+    if (demo || _disposed || _cacheDisabled) return Future.value();
     final snapshot = jsonEncode({
       'syncedThrough': {
         for (final entry in _syncedThrough.entries)

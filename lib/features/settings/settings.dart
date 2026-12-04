@@ -261,8 +261,11 @@ class SettingsBody extends ConsumerWidget {
                   await workspace.client!.functions.invoke(
                     'google/delete-account',
                   );
-                  await workspace.clearCache(force: true);
-                  await logout();
+                  try {
+                    await workspace.clearCache(force: true);
+                  } finally {
+                    await logout();
+                  }
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(

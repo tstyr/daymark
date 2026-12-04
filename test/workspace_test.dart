@@ -6,9 +6,33 @@ import 'package:daymark/core/workspace.dart';
 import 'package:daymark/features/focus/focus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  test(
+    'late workspace writes cannot recreate a deleted account cache',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      const cacheKey = 'daymark.workspace.v1.synthetic-account';
+      final client = SupabaseClient('http://127.0.0.1:8000', 'synthetic-key');
+      final workspace = Workspace.cloud(client, 'synthetic-account');
+      addTearDown(() async {
+        workspace.dispose();
+        await client.dispose();
+      });
+      final record = Record.create(Kind.task, {'title': 'Synthetic task'});
+      await workspace.save(record);
+      expect(await storage.read(key: cacheKey), isNotNull);
+
+      await workspace.clearCache(force: true);
+      await workspace.save(record.change({'title': 'Late update'}));
+      expect(await storage.read(key: cacheKey), isNull);
+    },
+  );
+
   test(
     'Android callbacks require the registered endpoint and a single code',
     () {
