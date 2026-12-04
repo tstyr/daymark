@@ -8,4 +8,6 @@ Google authentication uses Supabase Auth. Calendar and Tasks permissions are sep
 
 If you enable a home-screen widget, a limited snapshot appears on the device’s home screen and clears when you sign out. If you designate this device for focus notifications, the device displays timer notifications subject to your settings.
 
-This file describes the software. An operator publishing a build should supply a policy that identifies the service operator and covers its hosting, retention, contacts and data handling.
+The workspace JSON export includes current records, study history and settings. The CSV is a summary. Separate focus-session history, note revisions, authentication credentials and full backup and restore are outside the export.
+
+This file describes the software. The [hosted policy draft](docs/hosted-privacy-draft.md) is being reviewed separately and needs confirmed operator, contact and retention details before it can serve as a policy for the hosted service.

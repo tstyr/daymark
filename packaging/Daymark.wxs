@@ -1,15 +1,15 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Daymark Demo" Manufacturer="Daymark contributors" Version="0.1.0"
-      UpgradeCode="e9c98d20-d6a0-44d7-ae5d-4cd5a212a34f" Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Daymark Demo is already installed." />
+  <Package Name="$(var.ProductName)" Manufacturer="Daymark contributors" Version="$(var.ProductVersion)"
+      UpgradeCode="$(var.ProductUpgradeCode)" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of $(var.ProductName) is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Daymark Demo" />
+      <Directory Id="INSTALLFOLDER" Name="$(var.ProductName)" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ApplicationShortcuts" Name="Daymark Demo" />
+      <Directory Id="ApplicationShortcuts" Name="$(var.ProductName)" />
     </StandardDirectory>
-    <Feature Id="Application" Title="Daymark Demo">
+    <Feature Id="Application" Title="$(var.ProductName)">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentRef Id="StartMenuEntry" />
     </Feature>
@@ -19,10 +19,10 @@
       <Files Include="$(var.BuildRoot)\**" />
     </ComponentGroup>
     <DirectoryRef Id="ApplicationShortcuts">
-      <Component Id="StartMenuEntry" Guid="00c9cf6a-0a1b-4d13-9012-f115832987a2">
-        <Shortcut Id="OpenDaymark" Name="Daymark Demo" Target="[INSTALLFOLDER]daymark.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Component Id="StartMenuEntry" Guid="$(var.ShortcutComponentCode)">
+        <Shortcut Id="OpenDaymark" Name="$(var.ProductName)" Target="[INSTALLFOLDER]daymark.exe" WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveApplicationShortcuts" On="uninstall" />
-        <RegistryValue Root="HKMU" Key="Software\dev.daymark.daymark.demo" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\dev.daymark.$(var.ProductId)" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
   </Fragment>

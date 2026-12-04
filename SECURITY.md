@@ -1,7 +1,7 @@
 # Security
 
-Use the repository’s private vulnerability reporting channel once a maintainer enables it. For a self-hosted environment, contact its operator privately. Include the affected version, impact and synthetic steps to observe the issue. Keep confidential data and live credentials out of reports and attachments.
+Report vulnerabilities privately through GitHub's [security advisories](https://github.com/tstyr/daymark/security/advisories/new) when the repository provides private reporting. If the form is unavailable, use a private channel with the maintainer or contact the operator of the affected self-hosted installation. Include the version, impact and a synthetic reproduction. Keep credentials, real records and personal information out of public issues.
 
-Google OAuth Secrets, Supabase server keys, signing keys and token-encryption keys belong in the server’s secret manager or an explicitly configured local secret store. Deploy only after validating RLS, real OAuth callbacks, platform notifications and live Realtime ownership with test accounts. Before release, scan the project tree, full Git history and unpacked build artifacts with redaction enabled.
+Public client builds may include their HTTPS API URL and a publishable or anon key. Access depends on authenticated RPCs, database ownership policies and server validation. OAuth secrets, database credentials, JWT signing material, Google token encryption keys and signing keys belong outside the source tree and client archives.
 
-If a credential is exposed, invalidate it through the provider and update affected deployments. Coordinate any Git history change with the repository owner.
+Before releasing, scan the current source, reachable Git history, CI logs and unpacked artifacts with redaction enabled. Rotate any credential that may have been exposed before proceeding. Coordinate destructive history changes with the owner. Follow the [release and recovery procedures](docs/operations.md) for changes to hosted deployments.

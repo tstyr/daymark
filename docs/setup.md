@@ -10,9 +10,9 @@ flutter analyze
 flutter test
 dart run scripts/prepare_release.dart
 flutter build windows --release --no-pub -t lib/main_demo.dart --split-debug-info=build/windows-symbols
-flutter build apk --release --no-pub -t lib/main_demo.dart --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
+flutter build apk --release -t lib/main_demo.dart --target-platform android-arm64 --split-per-abi --split-debug-info=build/android-symbols
 flutter build web --release --no-pub --no-web-resources-cdn
-deno test supabase/functions/google
+deno test --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,DAYMARK_GOOGLE_CALENDAR_ENABLED,DAYMARK_GOOGLE_TASKS_ENABLED supabase/functions/google
 ```
 
 Windows は exe と同梱 DLL、`data/` を同じディレクトリに置きます。デモはアプリ側の変更を終了時に破棄します。Windows インストーラーは WiX 5.0.2 で、`wix build -arch x64 -d "BuildRoot=C:/path/to/portable" packaging/Daymark.wxs -o Daymark-Demo.msi` として作成できます。Android のデモ用 APK は開発用の署名で配布します。公開用の APK/AAB は環境変数 `DAYMARK_ANDROID_KEYSTORE`、`DAYMARK_ANDROID_STORE_PASSWORD`、`DAYMARK_ANDROID_KEY_ALIAS`、`DAYMARK_ANDROID_KEY_PASSWORD` で自分の配布用署名を選びます。秘密情報はローカルの非公開ファイルまたは CI のシークレット管理機能に保管してください。

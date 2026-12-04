@@ -29,3 +29,68 @@ Deno.test("retired routes return 404 before accessing any account", async () => 
     }
   }
 });
+
+Deno.test("a paused service blocks authorization without blocking disconnect", async () => {
+  const env = {
+    SUPABASE_URL: "https://test.example.invalid",
+    SUPABASE_ANON_KEY: "synthetic-anon",
+    SUPABASE_SERVICE_ROLE_KEY: "synthetic-role",
+    DAYMARK_GOOGLE_CALENDAR_ENABLED: "false",
+    DAYMARK_GOOGLE_TASKS_ENABLED: "true",
+  };
+  const saved = Object.keys(env).map((name) =>
+    [name, Deno.env.get(name)] as const
+  );
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    globalThis.fetch = (resource, request) => {
+      const address = new URL(String(resource));
+      if (address.origin !== env.SUPABASE_URL) {
+        throw new Error("Unexpected provider request");
+      }
+      if (address.pathname === "/auth/v1/user") {
+        return Promise.resolve(Response.json({
+          id: "10000000-0000-4000-8000-000000000001",
+          app_metadata: { provider: "google" },
+        }));
+      }
+      const payload = JSON.parse(String(request?.body));
+      calls.push(payload.p_action);
+      return Promise.resolve(Response.json(
+        payload.p_action === "status" ? { linked: true } : {},
+      ));
+    };
+    const request = (route: string, service: string) =>
+      googleRequest(
+        new Request(env.SUPABASE_URL + "/functions/v1/google/" + route, {
+          method: "POST",
+          headers: { authorization: "Bearer " + "test".repeat(20) },
+          body: JSON.stringify({ service }),
+        }),
+      );
+    for (const route of ["start", "sync", "queue", "targets", "resolve"]) {
+      if ((await request(route, "calendar")).status !== 503) {
+        throw new Error("Paused service accepted route " + route);
+      }
+    }
+    const calendar = await (await request("status", "calendar")).json();
+    const tasks = await (await request("status", "tasks")).json();
+    if (!calendar.linked || calendar.available || !tasks.available) {
+      throw new Error("Pause state was not isolated to Calendar");
+    }
+    if (
+      (await request("disconnect", "calendar")).status !== 200 ||
+      calls.join(",") !== "status,status,credential,disconnect"
+    ) {
+      throw new Error("Paused service could not disconnect cleanly");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of saved) {
+      if (value == null) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import '../../core/config.dart';
 import '../../core/record.dart';
 import '../../core/workspace.dart';
 
@@ -14,15 +15,13 @@ class GoogleRecordButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (workspace.demo) return const SizedBox.shrink();
+    final service = record.kind == Kind.event ? 'calendar' : 'tasks';
+    if (workspace.demo || !AppConfig.googleSyncEnabled(service)) {
+      return const SizedBox.shrink();
+    }
     return TextButton.icon(
       icon: const Icon(Icons.sync_outlined),
-      onPressed: () => showGoogleRecord(
-        context,
-        workspace,
-        record.kind == Kind.event ? 'calendar' : 'tasks',
-        record.id,
-      ),
+      onPressed: () => showGoogleRecord(context, workspace, service, record.id),
       label: Text(context.l('Google 同期', 'Google sync')),
     );
   }

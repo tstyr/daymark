@@ -1,35 +1,51 @@
 # Daymark
 
-Daymark is a self-hosted planner for Web, Windows and Android. It brings a calendar, tasks, focus timers, notes and spaced-repetition study into one workspace.
+Daymark brings tasks, a calendar, notes, focus timers and spaced-repetition study into one open-source workspace for Web, Windows and Android.
 
 [日本語](README.ja.md)
 
-![Daymark's Today view with sample tasks and appointments](docs/screenshots/today.png)
+![The Today view with sample tasks and appointments](docs/screenshots/today.png)
 
-## Integrations
+[Try the browser demo](https://daymark.hakaa.dev/demo/) · [Version history](CHANGELOG.md) · [Support](SUPPORT.md)
 
-- Supabase handles Google sign-in and keeps your workspace in sync across devices.
-- Google Calendar and Google Tasks can sync selected records in both directions.
+The demo uses sample data and needs neither a Google account nor a server. Public Alpha installers and general access to the hosted workspace are pending release review.
 
-## Study
+## What you can do
 
-Create decks or [import cards from an external AI](docs/study-import.md), then study with flashcards, quizzes and exam plans. The [Study guide](docs/study.md) covers importing, daily reviews and how study connects to Daymark tasks and the calendar.
+- Plan work with tasks, projects, events, habits and deadlines.
+- Record focus sessions, keep notes and see activity in the workspace.
+- Create flashcards and quizzes, review on a schedule and plan for exams.
+- Sign in with Google to a configured server. Calendar and Tasks are optional connections with separate permission and can be paused by the server operator.
 
-## Run locally
+| Platform | Use during release preparation |
+| --- | --- |
+| Web | Run the browser demo on desktop or mobile. |
+| Windows | Build for x64 on Windows 10 or 11. |
+| Android | Build for ARM64 on Android 8.0 or newer. |
 
-With Flutter 3.44.9 and Chrome installed, run these commands from the repository root.
+## AI-assisted study imports
+
+Generate a prompt in Study and use it with an AI service of your choice. Paste the output or import JSON, CSV or TSV, then review the cards before adding them. Daymark sends no material to an AI provider. [Import formats and examples](docs/study-import.md)
+
+## Install or run from source
+
+For an account-free development build, install Flutter 3.44.9 and Chrome and run the following.
 
 ```sh
 flutter pub get --enforce-lockfile
 flutter run -d chrome --target lib/main_demo.dart
 ```
 
-The demo starts with sample data and works without a Google account or backend. Use `-d windows` for the Windows runner or pick an Android device from `flutter devices`.
+The [setup guide](docs/setup.md) covers Windows, Android and a configured workspace. See [installation notes](docs/install-alpha.md) when reviewing a release candidate.
 
-The regular app starts from `lib/main.dart`. See the [local setup guide](docs/setup.md) for native SDKs, [web hosting](docs/web-hosting.md) for deployment and [Google integration](docs/google-integration.md) for sign-in and sync.
+## Data and privacy
 
-## License
+Daymark has no advertising or analytics. The workspace export includes active records and study history in JSON. Study decks can also be exported separately. CSV export is a summary and full restore is unavailable. See the [software privacy description](PRIVACY.md).
 
-Daymark is available under the [MIT License](LICENSE). Bundled assets and dependencies retain their [upstream licenses](docs/assets.md).
+## Self-hosting and contributing
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+Use the [self-hosting guide](docs/web-hosting.md) to configure your own server and [Google integration](docs/google-integration.md) when you need it. The browser demo is also buildable as a separate static app.
+
+[Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Report a security issue](SECURITY.md)
+
+Daymark is available under the [MIT License](LICENSE). Bundled dependencies and assets keep their [upstream licenses](docs/assets.md).

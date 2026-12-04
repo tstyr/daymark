@@ -39,5 +39,11 @@ captures/
 *.aab
 *.msi
 *.zip
+*.dump
+*.tar.gz
+*.wixpdb
+*.pdb
+candidate/
+__pycache__/
 supabase/.temp/
 supabase/.branches/
