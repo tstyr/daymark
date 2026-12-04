@@ -1,5 +1,26 @@
 # Daymark Public Alpha 公開準備
 
+## 公開作業の記録 · 2026-12-04 JST
+
+| 項目 | 現在の状態 |
+| --- | --- |
+| GitHub と main | GitHub は非公開。公開準備ブランチの Web、Windows、Backend、Security の CI が成功しました。CI は Web と Android を独立させ、以前の Android 後の Web ビルド中に発生したランナー終了の影響を分離しました。 [公開準備ブランチの CI](https://github.com/tstyr/daymark/actions/runs/47291180990) |
+| セキュリティ | 到達可能な Git 履歴を再検査し、機密値の検出なし。Issue・PR と過去の Actions 成果物は0件でした。旧5実行のログに同じローカル Supabase テスト用キーがあり、現行の本番認証情報12項目とは一致しません。5実行のうち、過去に終了した Android・Web ジョブ1件分は取得できません。対象ログ5件のみの削除は承認待ちです。 |
+| 本番 DB | PostgreSQL 17 のバックアップを保護し、別 DB に復元して 010 と回帰テストを実行。008・009 が既に適用されていたため、未適用の 010 のみを本番に適用しました。更新前後でワークスペース、集中履歴、ノート旧版、Calendar・Tasks の連携資格情報とマッピングの指紋が一致しました。 |
+| Web | [デモ](https://daymark.hakaa.dev/demo/) は独立した静的ビルドの **0.2.1-alpha.1** を一般公開済みです。Chrome と iPad 相当の WebKit で暗記、取り込み、復習を確認し、デモの通信先はデモの静的パスだけでした。 [公式 Web](https://daymark.hakaa.dev/) も **0.2.1-alpha.1** に更新し、テストアカウントに登録を限定しています。 |
+| Google | 本番から Google へのリダイレクトで `email` と `profile` を確認し、許可済みの HTTPS コールバックと一致しました。Google Cloud の Daymark Dev は外部・テスト中で、検証センターはテスト状態を表示しています。Supabase の新規登録用 allowlist は有効です。Calendar・Tasks はサーバーの両スイッチを停止し、既存データを保持しました。 |
+| 負荷と運用 | ワークスペース上限は20,000レコード・32 MiBです。Nginx のルート別制限を有効にしました。ディスク使用25%、DBは約11 MB、メモリー利用可能容量はおよそ268 MiBでした。状態取得スクリプトを既存ホストで試行しました。API集計ログの有効化、運用閾値、容量上限時の明示メッセージは一般登録前の確認事項です。 |
+| 配布 | Web と Windows x64 ポータブルのデモ ZIP の SHA-256 を照合しました。Windows はポータブル版を起動し、サンプル単語帳の復習評価を確認しました。Windows は未署名です。MSI は実機での正式インストール、Android は正式署名と実機検証が残っています。 |
+| GitHub Releases | [v0.2.1-alpha.1 のプレリリース下書き](https://github.com/tstyr/daymark/releases/tag/untagged-4fa0784a1ca54ada1028) に、検証済みの Web デモ ZIP、Windows ポータブルデモ ZIP、SHA256SUMS.txt を添付しました。 |
+
+デモの最初の切り替えでは Nginx のディレクトリ解決でエラーになり、旧ルートへ切り戻しました。ルートを修正し、公開先で HTTP とブラウザーの動作を再検証しました。
+
+**Gate A は保留**です。秘密情報の監査に続き、旧ログの取り扱いと main の CI 確認を完了してから可視性を変更します。**Gate B は Web と Windows ポータブルのデモを配布可能**と判定しました。GitHub Releases の公開はリポジトリを公開できる時点まで保留です。Android と MSI は個別に保留しています。**Gate C はテストアカウント向けの本番更新まで完了**しました。一般登録は未開放です。
+
+公式サービスの設置地域は Oracle Cloud の東京リージョン（ap-tokyo-1）であることをホスト側で確認しました。運営者名、問い合わせ先、バックアップとログの保存期間、未成年者の利用条件、削除・障害・終了時の運用方針は運営者の確定が必要です。Google Auth Platform の **ブランディング** で公式サイト・確定した規約とポリシー・承認済みドメインを確認し、**クライアント** で HTTPS コールバックを確認します。**対象** の公開状態と **検証センター** の必要審査を確認してから、異なる2つの実 Google テストアカウントで分離・同期・削除を検証し、登録を開放します。 [Google の OAuth 公開状態と審査](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview)
+
+## 候補版の準備記録
+
 2026-12-04 JST。候補は **0.2.1-alpha.1**（Flutter ビルド番号 14）。準備ブランチは [release/public-alpha](https://github.com/tstyr/daymark/tree/release/public-alpha)。アプリ、移行、配布スクリプトの対象は [8e24060](https://github.com/tstyr/daymark/commit/8e240608266526ec548604e8b8d76297638ab94c) です。基準の main と study-workspace はともに 7770988。調査時の正式タグ、公開 Release、Actions 成果物は0件でした。
 
 ## 今回の変更
@@ -63,4 +84,4 @@ Google ログイン開始時の認証画面への遷移と HTTPS の Auth 復帰
 | B · アプリ配布 | 保留 | Android の既存署名鍵または正式な新規鍵について承認を得て、署名済み候補で更新・実機手順を確認する。Windows の MSI 正式インストールと必要な端末検証を完了する。 |
 | C · 公式サーバー | 保留 | OAuth 公開ステータス、実環境の別アカウント検証、負荷の実測と監視、運用方針と規約を確定し、本番変更の承認を得る。 |
 
-GitHub の公開設定変更、正式 Release、署名鍵の発行・変更、本番サーバーへの反映と本番 DB 更新はそれぞれ明示的な承認が必要です。現在の本番 Web は 0.2.0 です。
+上記は公開準備時の記録です。現在のデプロイ、一般登録、配布の状態は冒頭の公開作業記録を参照してください。
