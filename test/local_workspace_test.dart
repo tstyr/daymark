@@ -206,6 +206,7 @@ void main() {
     await tabB.refresh();
     expect(tabB.active, isFalse);
     expect(tabB.entries.single['seconds'], 60);
+    expect(tabB.entries.single['ended_at'], '2026-12-04T00:01:00.000Z');
     final snapshot = await storage.database.read(prefix: 'focus/history/');
     expect(snapshot.values.length, 1);
     await storage.clearWorkspace(snapshot.epoch);

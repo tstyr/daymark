@@ -65,6 +65,7 @@ class FocusController extends ChangeNotifier {
   static const _historyPrefix = 'focus/history/';
   String? _localState, _localEpoch;
   bool _readLocalOnce = false;
+  Future<void>? _localRead;
   Future<void> _localWrite = Future.value();
   final tick = ValueNotifier<int>(0);
   final started = ValueNotifier<String?>(null);
@@ -264,13 +265,18 @@ class FocusController extends ChangeNotifier {
     String action, [
     Map<String, dynamic> options = const {},
   ]) async {
-    if (busy || _disposed || !_enabled) return;
+    if (_disposed || !_enabled) return;
     if (_local != null) {
       if (!_readLocalOnce) return;
+      if (busy) {
+        await _localWrite;
+        return;
+      }
       _localWrite = _commandLocal(action, options);
       await _localWrite;
       return;
     }
+    if (busy) return;
     if (client == null) {
       _deviceCommand(action, options);
       if (action == 'start' && timer?.running == true) {
@@ -296,8 +302,14 @@ class FocusController extends ChangeNotifier {
 
   Future<void> waitForLocalStorage() => _localWrite;
 
-  Future<void> _refreshLocal() async {
-    if (_disposed || busy || _reading) return;
+  Future<void> _refreshLocal() {
+    if (_disposed || busy) return Future.value();
+    return _localRead ??= _readLocalState().whenComplete(
+      () => _localRead = null,
+    );
+  }
+
+  Future<void> _readLocalState() async {
     _reading = true;
     var changed = false;
     try {
@@ -384,6 +396,7 @@ class FocusController extends ChangeNotifier {
     } finally {
       busy = false;
       if (conflict) {
+        await _localRead;
         await _refreshLocal();
         _notify();
       } else {
