@@ -1,5 +1,11 @@
 # Daymark Public Alpha 公開準備
 
+## Public Alpha の配布状況
+
+GitHub の MIT リポジトリとログイン不要の Web デモを公開しています。GitHub Releases の v0.2.1-alpha.1 では、Windows x64 のポータブルデモ ZIP と MSI、Android 8.0 以降の ARM64 向け署名済み APK を配布しています。Windows は未署名です。MSI は Windows Sandbox でインストール・起動・削除、APK は Android 15 のエミュレーターでインストール・起動・上書きインストールを確認しました。Android の利用手順とチェックサムの確認方法は [配布物の手順](install-alpha.md) にあります。公式ワークスペースへの新規登録は引き続きテストアカウントに限定しています。
+
+以下は、各配布物を確認した時点の記録です。
+
 ## 公開作業の記録 · 2026-12-04 JST
 
 | 項目 | 現在の状態 |

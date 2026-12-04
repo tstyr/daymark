@@ -18,7 +18,7 @@ The demo uses sample data and needs neither a Google account nor a backend. The 
 | Platform | Availability |
 | --- | --- |
 | Web | Run the browser demo on desktop or mobile. |
-| Windows | Download the unsigned x64 portable demo for Windows 10 or 11. |
+| Windows | Download the x64 portable demo ZIP or the optional MSI for Windows 10 or 11. Both are unsigned. |
 | Android | Download the signed APK for ARM64 phones and tablets running Android 8.0 or later. |
 
 ## AI-assisted study imports
@@ -37,7 +37,7 @@ The Android Alpha opens at Google sign-in. The hosted workspace is limited to re
 
 **Windows**
 
-Extract the x64 portable demo ZIP on Windows 10 or 11 and open `daymark.exe` alongside its DLLs and data directory. Daymark's Windows executable is unsigned and Windows may display a warning. See the [installation notes](docs/install-alpha.md) for checksum commands.
+Extract the x64 portable demo ZIP on Windows 10 or 11 and open `daymark.exe` alongside its DLLs and data directory. You can also use the demo MSI, which was tested in Windows Sandbox. The executable and MSI are unsigned, so Windows may display a warning. See the [installation notes](docs/install-alpha.md) for checksum commands.
 
 ## Run from source
 

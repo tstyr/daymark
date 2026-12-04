@@ -4,7 +4,7 @@ Extract the archive and serve its contents over HTTPS. Serve the demo archive on
 
 ## Windows
 
-Use Windows 10 or 11 on an x64 PC. Extract the portable ZIP before running daymark.exe, or open the MSI to install. Keep the executable beside its DLLs and data directory. Windows may display a SmartScreen warning because the Daymark binaries and installer are unsigned.
+Use Windows 10 or 11 on an x64 PC. Extract the portable ZIP before running `daymark.exe` and keep it beside its DLLs and data directory. The optional demo MSI was verified in Windows Sandbox by installing, launching and uninstalling it. Windows may display a SmartScreen warning because the Daymark executable and MSI are unsigned.
 
 ## Android
 
@@ -14,7 +14,7 @@ Install later APKs over the existing Daymark app. The package ID is `dev.daymark
 
 ## Checksums
 
-For Android, compare the result with `SHA256SUMS-Android.txt`. For the Web and Windows ZIPs, use `SHA256SUMS.txt`.
+For Android, compare the result with `SHA256SUMS-Android.txt`. For the Web and Windows ZIPs, use `SHA256SUMS.txt`. For the Windows MSI, use `SHA256SUMS-Windows-MSI.txt`.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Daymark-0.2.1-alpha.1-Android-arm64.apk
